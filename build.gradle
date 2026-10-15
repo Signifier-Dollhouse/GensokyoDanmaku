@@ -154,6 +154,24 @@ tasks.register('runBounceSurfaceResponseTest', JavaExec) {
     dependsOn tasks.named('testClasses')
 }
 
+// Compile only this regression and its headless bootstrap, not the full test source set.
+def compileDanmakuDeathModeTest = tasks.register('compileDanmakuDeathModeTest', JavaCompile) {
+    source files('src/test/java/dev/xkmc/youkaishomecoming/content/entity/danmaku/DanmakuDeathModeTest.java',
+            'src/test/java/dev/xkmc/youkaishomecoming/content/spell/SpellTestBootstrap.java')
+    classpath = sourceSets.main.output + configurations.testCompileClasspath
+    destinationDirectory.set(layout.buildDirectory.dir('focused-tests/danmaku-death-mode'))
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('runDanmakuDeathModeTest', JavaExec) {
+    group = 'verification'
+    description = 'Verify death modes, owner retention, shooter dispatch, and virtual handoff without starting Minecraft.'
+    dependsOn compileDanmakuDeathModeTest
+    classpath = files(compileDanmakuDeathModeTest.flatMap { it.destinationDirectory }) +
+            sourceSets.main.output + configurations.testRuntimeClasspath
+    mainClass = 'dev.xkmc.youkaishomecoming.content.entity.danmaku.DanmakuDeathModeTest'
+}
+
 tasks.register('runModelPresentationTest', JavaExec) {
     group = 'verification'
     description = 'Verify YH entity request ownership, expiry, persistence and battle signals without launching the game.'

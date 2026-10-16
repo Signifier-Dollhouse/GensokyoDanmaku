@@ -1,493 +1,110 @@
-import net.darkhax.curseforgegradle.TaskPublishCurseForge
-
-buildscript {
-    repositories {
-        maven { url = 'https://maven.minecraftforge.net' }
-        mavenCentral()
-        maven { url = 'https://repo.spongepowered.org/repository/maven-public' }
-        //maven { url = 'https://maven.parchmentmc.org' }
-    }
-    dependencies {
-        classpath "org.spongepowered:mixingradle:${mixingradle_version}"
-        //classpath 'org.parchmentmc:librarian:1.+'
-    }
-}
-
 plugins {
-    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
-    id 'net.darkhax.curseforgegradle' version '[1.1.24,1.2)'
-    id "at.stnwtr.gradle-secrets-plugin" version "1.0.1"
-    id "com.modrinth.minotaur" version "2.+"
+    id 'java-library'
+    id 'eclipse'
+    id 'idea'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.80'
 }
 
-apply plugin: 'maven-publish'
-apply plugin: 'org.spongepowered.mixin'
-//apply plugin: 'org.parchmentmc.librarian.forgegradle'
+version = mod_version
+group = mod_group_id
 
-version = "${ll_version}"
-group = "dev.xkmc.${modid}" // http://maven.apache.org/guides/mini/guide-naming-conventions.html
-archivesBaseName = "${modid}"
-jarJar.enable()
+base {
+    archivesName = mod_id
+}
 
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+java {
+    withSourcesJar()
+}
 
-println('Java: ' + System.getProperty('java.version') + ' JVM: ' + System.getProperty('java.vm.version') + '(' + System.getProperty('java.vendor') + ') Arch: ' + System.getProperty('os.arch'))
-minecraft {
-    mappings channel: 'official', version: "${minecraft_version}"
-    //mappings channel: 'parchment', version: '2023.09.03-1.20.1'
-    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = "${neo_version}"
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
     runs {
         client {
-            workingDirectory project.file(findProperty('ysm_smoke_client_dir') ?: 'run')
-            if (findProperty('ysm_smoke_client_dir')) {
-                args '--quickPlaySingleplayer', 'ysm-editor-smoke-world', '--username', 'YsmEditorSmoke', '--width', '1280', '--height', '720'
-                jvmArgs '-Xms256m', '-Xmx2048m'
-            }
-            arg "-mixin.config=${modid}.mixins.json"
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'info'
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-            mods {
-                "${modid}" {
-                    source sourceSets.main
-                }
-            }
+            client()
         }
-
-        server {
-            // Optional isolated compatibility smoke run; default development directory is unchanged.
-            workingDirectory project.file(findProperty('ysm_smoke_run_dir') ?: 'run')
-            if (findProperty('ysm_smoke_run_dir')) {
-                args 'nogui'
-                jvmArgs '-Xms256m', '-Xmx1536m'
-            }
-            arg "-mixin.config=${modid}.mixins.json"
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'info'
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-            mods {
-                "${modid}" {
-                    source sourceSets.main
-                }
-            }
-        }
-
         data {
-            workingDirectory project.file('run')
-            arg "-mixin.config=${modid}.mixins.json"
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'info'
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
+            data()
+            programArguments.addAll '--mod', project.mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+        server {
+            server()
+        }
+    }
 
-            // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
-            // DATA GENERATION IS DISABLED in this fork: runData is slow/hangs and en_us is now
-            // hand-maintained under src/main/resources/assets/youkaishomecoming/lang/en_us.json
-            // (see AGENTS.md). To restore data gen, uncomment the line below and delete the
-            // hand-maintained en_us.json so the generator does not overwrite it twice.
-            // args '--mod', "${modid}", '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
-
-            mods {
-                "${modid}" {
-                    source sourceSets.main
-                }
-            }
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
         }
     }
 }
 
-// Include resources generated by data generators.
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
-tasks.withType(JavaExec).configureEach {
-    if (name == 'runServer' && project.hasProperty('ysm_smoke_run_dir')) standardInput = System.in
-}
-
-tasks.register('organizeLang', JavaExec) {
-    group = 'build'
-    description = 'Generate flattened runtime lang JSON files from split sources in src/test/resources.'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'organize.ResourceOrganizer'
-    dependsOn tasks.named('testClasses')
-    workingDir = project.projectDir
-}
-
-tasks.register('runPilotPredictTest', JavaExec) {
-    group = 'verification'
-    description = 'Run Phase 0 Pilot prediction self-tests (gen.PilotPredictTest).'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'gen.PilotPredictTest'
-    dependsOn tasks.named('testClasses')
-}
-
-tasks.register('runPilotThreatTest', JavaExec) {
-    group = 'verification'
-    description = 'Run Phase 1 Pilot threat/sweep self-tests (gen.PilotThreatTest).'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'gen.PilotThreatTest'
-    dependsOn tasks.named('testClasses')
-}
-
-tasks.register('runPilotHitBoxTest', JavaExec) {
-    group = 'verification'
-    description = 'Run focused danmaku hit-box scaling and live-pose self-box tests.'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'gen.PilotHitBoxTest'
-    dependsOn tasks.named('testClasses')
-}
-
-tasks.register('runSpellCallbackContractTest', JavaExec) {
-    group = 'verification'
-    description = 'Run narrow spell callback and viewport-math contracts (gen.SpellCallbackContextTest).'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'gen.SpellCallbackContextTest'
-    dependsOn tasks.named('testClasses')
-}
-
-tasks.register('runBounceSurfaceResponseTest', JavaExec) {
-    group = 'verification'
-    description = 'Run bounce, hold, and source-disposition contracts (gen.BounceSurfaceResponseTest).'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'gen.BounceSurfaceResponseTest'
-    dependsOn tasks.named('testClasses')
-}
-
-// Compile only this regression and its headless bootstrap, not the full test source set.
-def compileDanmakuDeathModeTest = tasks.register('compileDanmakuDeathModeTest', JavaCompile) {
-    source files('src/test/java/dev/xkmc/youkaishomecoming/content/entity/danmaku/DanmakuDeathModeTest.java',
-            'src/test/java/dev/xkmc/youkaishomecoming/content/spell/SpellTestBootstrap.java')
-    classpath = sourceSets.main.output + configurations.testCompileClasspath
-    destinationDirectory.set(layout.buildDirectory.dir('focused-tests/danmaku-death-mode'))
-    options.encoding = 'UTF-8'
-}
-
-tasks.register('runDanmakuDeathModeTest', JavaExec) {
-    group = 'verification'
-    description = 'Verify death modes, owner retention, shooter dispatch, and virtual handoff without starting Minecraft.'
-    dependsOn compileDanmakuDeathModeTest
-    classpath = files(compileDanmakuDeathModeTest.flatMap { it.destinationDirectory }) +
-            sourceSets.main.output + configurations.testRuntimeClasspath
-    mainClass = 'dev.xkmc.youkaishomecoming.content.entity.danmaku.DanmakuDeathModeTest'
-}
-
-tasks.register('runModelPresentationTest', JavaExec) {
-    group = 'verification'
-    description = 'Verify YH entity request ownership, expiry, persistence and battle signals without launching the game.'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'dev.xkmc.youkaishomecoming.compat.ysm.ModelPresentationTest'
-    dependsOn tasks.named('testClasses')
-}
-
-mixin {
-    add sourceSets.main, "${modid}.refmap.json"
-    config "${modid}.mixins.json"
-}
-
-// MixinGradle writes the final refmap into compileJava's temporary directory,
-// but does not declare it as a cacheable output. Without this declaration a
-// FROM-CACHE compile restores classes only and JarJar silently loses the map.
-tasks.named('compileJava', JavaCompile).configure {
-    outputs.file(provider { new File(temporaryDir, "${modid}.refmap.json") })
-
-    // A partial classes directory can otherwise satisfy Gradle's incremental
-    // state and leave Mixin unable to resolve a class that is present in source.
-    def requiredRuntimeClasses = [
-            'dev/xkmc/youkaishomecoming/content/capability/GrazeCapability.class',
-            'dev/xkmc/youkaishomecoming/mixin/PlayerMixin.class'
-    ]
-    outputs.upToDateWhen {
-        requiredRuntimeClasses.every { new File(destinationDirectory.get().asFile, it).isFile() }
-    }
-}
-
 repositories {
+    mavenLocal()
     flatDir {
         dirs 'libs'
     }
-    mavenCentral()
     maven {
-        name = "JitPack"
-        url = "https://jitpack.io"
-        content {
-            includeGroup "com.github.TartaricAlkaline"
-        }
+        url "https://maven.ithundxr.dev/snapshots"
     }
-    maven { // Registrate
-        url "https://maven.tterrag.com/"
-    }
-    maven {
-        // Location of the maven for vazkii's mods
-        name 'blamejared'
-        url 'https://maven.blamejared.com'
-    }
-    maven {
-        url 'https://www.cursemaven.com'
-        content {
-            includeGroup "curse.maven"
-        }
-    }
-    maven { url 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/' }
     maven {
         url = "https://maven.theillusivec4.top/"
-    }
-    maven {
-        // More Overlays Updated is published through Modrinth Maven.
-        name = 'Modrinth'
-        url = 'https://api.modrinth.com/maven'
         content {
-            includeGroup 'maven.modrinth'
+            includeGroup "top.theillusivec4.curios"
         }
     }
 }
 
 dependencies {
-    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    compileOnly(annotationProcessor("io.github.llamalad7:mixinextras-common:${mixin_extras_version}"))
-    implementation(jarJar("io.github.llamalad7:mixinextras-forge:${mixin_extras_version}")) {
-        transitive = false
-        jarJar.ranged(it, "[${mixin_extras_version},)")
-    }
-    annotationProcessor "org.spongepowered:mixin:${mixin_version}:processor"
+    implementation jarJar(group: 'com.tterrag.registrate', name: 'Registrate', version: "[${registrate_version},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2core', version: "[${l2core_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2serial', version: "[${l2serial_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2modularblocks', version: "[${l2modularblocks_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2itemselector', version: "[${l2itemselector_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2damagetracker', version: "[${l2damagetracker_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2menustacker', version: "[${l2menustacker_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2tabs', version: "[${l2tabs_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'fast_projectile_api', version: "[${fast_projectile_api_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'danmaku_api', version: "[${danmaku_api_ver},)")
+    implementation jarJar(group: 'dev.xkmc', name: 'l2library', version: "[${l2library_ver},)")
 
-    compileOnly fg.deobf(jarJar("com.tterrag.registrate:Registrate:${registrate_version}")) {
-        transitive = false
-        jarJar.ranged(it, "[MC1.20-1.3.3,)")
-    }
-
-    implementation fg.deobf(jarJar("dev.xkmc.l2harvester:l2harvester:0.1.2")) {
-        transitive = true
-        jarJar.ranged(it, "[0.1.2,)")
-    }
-
-    implementation fg.deobf(jarJar("dev.xkmc.l2serial:l2serial:1.2.4")) {
-        transitive = false
-        jarJar.ranged(it, "[1.2.4,)")
-    }
-
-    implementation fg.deobf(jarJar("dev.xkmc.l2modularblock:l2modularblock:1.1.0")) {
-        transitive = false
-        jarJar.ranged(it, "[1.1.0,)")
-    }
-
-    implementation fg.deobf(jarJar("dev.xkmc.l2damagetracker:l2damagetracker:0.3.7")) {
-        transitive = false
-        jarJar.ranged(it, "[0.3.7,)")
-    }
-
-    implementation fg.deobf(jarJar("dev.xkmc.l2library:l2library:2.5.3-slim")) {
-        transitive = false
-        jarJar.ranged(it, "[2.5.3,)")
-    }
-
-    implementation fg.deobf(jarJar('com.github.glitchfiend:TerraBlender-forge:1.20.1-3.0.1.10')){
-        transitive = false
-        jarJar.ranged(it, "[1.20.1-3,)")
-    }
-
-    //runtimeOnly fg.deobf("dev.xkmc:better_creative_tabs:0.0.2")
-
-    implementation fg.deobf("curse.maven:farmers-delight-398521:8000996")
-    //compileOnly fg.deobf("mezz.jei:jei-${jei_minecraft_version}-api:${jei_version}")
-    implementation fg.deobf("mezz.jei:jei-${jei_minecraft_version}:${jei_version}")
-    implementation fg.deobf("top.theillusivec4.curios:curios-forge:${curios_version}")
-    //implementation fg.deobf("curse.maven:just-enough-effect-descriptions-jeed-532286:4599236")
-
-    // Latest 1.20.1 Forge release (touhoulittlemaid 1.5.3).
-    if ((findProperty('ysm_no_tlm') ?: 'false').toBoolean()) {
-        compileOnly fg.deobf("curse.maven:touhou-little-maid-355044:8061847")
-    } else {
-        implementation fg.deobf("curse.maven:touhou-little-maid-355044:8061847")
-    }
-
-    implementation fg.deobf("curse.maven:jade-324717:4654448")
-    implementation fg.deobf("curse.maven:create-328085:6255513")
-    runtimeOnly fg.deobf("curse.maven:appleskin-248787:4605078")
-    runtimeOnly fg.deobf("curse.maven:patchouli-306770:4633797")
-    runtimeOnly fg.deobf("curse.maven:spark-361579:4738952")
-    runtimeOnly fg.deobf("curse.maven:ftb-library-forge-404465:6164053")
-    runtimeOnly fg.deobf("curse.maven:architectury-api-419699:5137938")
-    runtimeOnly fg.deobf("maven.modrinth:more-overlays-updated:${more_overlays_version}")
-    def openYsmCompatJar = findProperty("openysm_compat_jar")
-    if (openYsmCompatJar) {
-        def openYsmCompatFile = file(openYsmCompatJar)
-        if (openYsmCompatFile.exists()) {
-            // Compile against OYSM's stable public API. Runtime remains optional;
-            // client compat classes are only loaded when the mod is installed.
-            compileOnly files(openYsmCompatFile)
-            runtimeOnly files(openYsmCompatFile)
-            minecraftLibrary("com.github.TartaricAlkaline:ImageStream:-SNAPSHOT") {
-                transitive = false
-            }
-        } else {
-            logger.lifecycle("OpenYSM compat jar not found: ${openYsmCompatFile}")
-        }
-    }
-    implementation fg.deobf("curse.maven:time-stop-clock-mod-690991:4733372")
-    implementation fg.deobf("curse.maven:yacl-667299:5963252")
-    implementation fg.deobf("curse.maven:embeddium-908741:5681725")
-    implementation fg.deobf("curse.maven:kubejs-238086:5853326")
-    implementation fg.deobf("curse.maven:rhino-416294:6186971")
-    implementation fg.deobf("curse.maven:bookshelf-228525:4808092")
-    //implementation fg.deobf("curse.maven:botany-trees-411357:4719845")
-    //implementation fg.deobf("curse.maven:botany-pots-353928:4793076")
-    compileOnly fg.deobf("curse.maven:serene-seasons-291874:4761603")
-    //compileOnly fg.deobf("curse.maven:diet-443570:4813904")
-    implementation fg.deobf("curse.maven:cloth-config-348521:5729105")
-    implementation fg.deobf("curse.maven:betterf3-401648:4863626")
-    // Its VanillaPackResources mixin references Minecraft client classes on SERVER.
-    if (!findProperty('ysm_smoke_run_dir')) {
-        implementation fg.deobf("curse.maven:lightspeedre-launch-optimizations-1388941:7274648")
-    }
-    // Development-only utility mods; kept out of the published jar. Forgery's
-    // mixins do not remap safely under Forge 47.1.47 userdev, so keep it opt-in
-    // until a compatible build is available: runClient -Penable_forgery=true.
-    if ((findProperty('enable_forgery') ?: 'false').toBoolean()) {
-        runtimeOnly fg.deobf("curse.maven:forgery-434087:${forgery_file}")
-    }
-    // JEC constructs client-only search classes on a dedicated server. Keep the
-    // normal client setup intact and omit it only for the isolated server smoke.
-    if (!findProperty('ysm_smoke_run_dir')) {
-        runtimeOnly fg.deobf("maven.modrinth:justenoughcharacters:${jec_version}")
-    }
-    compileOnly fg.deobf("curse.maven:thirst-was-taken-679270:5568703")
-
-    // Exposure mod - optional compat for danmaku photography
-    implementation fg.deobf("curse.maven:exposure-871755:5545255")
-
-    //implementation fg.deobf("curse.maven:better-advancements-272515:6010300")
-
-    implementation fg.deobf("curse.maven:placebo-283644:5098182")
-    implementation fg.deobf("curse.maven:apothic-attributes-898963:5209162")
-    implementation fg.deobf("curse.maven:configured-457570:5180900")
-    implementation fg.deobf("curse.maven:composite-material-982540:6310307")
-    implementation fg.deobf("curse.maven:framework-549225:6531428")
+    testImplementation "com.mojang:datafixerupper:8.0.16"
+    testImplementation "com.google.guava:guava:32.1.2-jre"
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.2'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.2'
 }
-
-// Example for how to get properties into the manifest for reading at runtime.
-jar {
-    manifest {
-        attributes([
-                "Specification-Title"     : "${modid}",
-                "Specification-Vendor"    : "xkmc",
-                "Specification-Version"   : "1", // We are version 1 of ourselves
-                "Implementation-Title"    : project.name,
-                "Implementation-Version"  : project.jar.archiveVersion,
-                "Implementation-Vendor"   : "xkmc",
-                "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
-                'MixinConfigs'            : "${modid}.mixins.json"
-        ])
-    }
-}
-
-reobf {
-    jarJar {}
-}
-
-// Example configuration to allow publishing using the maven-publish plugin
-// jarJar is the distributable artifact; keep the plain jar task disabled to avoid publishing a slim jar.
-jar.enabled = false
-tasks.matching { it.name in ['configureReobfTaskForReobfJar', 'reobfJar'] }.configureEach {
-    enabled = false
-}
-// However if you are in a multi-project build, dev time needs unobfed jar files, so you can delay the obfuscation until publishing by doing
-// publish.dependsOn('reobfJar')
-
-publishing {
-    publications {
-        mavenJava(MavenPublication) {
-            artifact jar
-        }
-    }
-    repositories {
-        maven {
-            url "file://${project.projectDir}/mcmodsrepo"
-        }
-    }
-}
-
-tasks.jarJar.finalizedBy('reobfJarJar')
 
 tasks.withType(JavaCompile).configureEach {
-    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+    options.encoding = 'UTF-8'
 }
 
-tasks.jarJar.configure {
-    archiveClassifier.set('')
+tasks.withType(ProcessResources).configureEach {
+    var replaceProperties = [
+            minecraft_version   : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version         : neo_version,
+            neo_version_range   : neo_version_range,
+            loader_version_range: loader_version_range,
+            mod_id              : mod_id,
+            mod_name            : mod_name,
+            mod_license         : mod_license,
+            mod_version         : mod_version,
+            mod_authors         : mod_authors,
+            mod_description     : mod_description,
+    ]
+    inputs.properties replaceProperties
 
-    // MixinGradle wires refmaps into ordinary Jar tasks, but ForgeGradle's
-    // JarJar task does not reliably copy that generated resource. A missing
-    // refmap leaves development method names such as Player.travel unresolved
-    // in production and crashes during mixin application.
-    def mainRefmap = tasks.named('compileJava', JavaCompile).map {
-        new File(it.temporaryDir, "${modid}.refmap.json")
-    }
-    dependsOn tasks.named('compileJava')
-    from(mainRefmap) {
-        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-    }
-    doFirst {
-        if (!mainRefmap.get().isFile()) {
-            throw new GradleException("Missing generated mixin refmap: ${mainRefmap.get()}")
-        }
-    }
-}
-
-def verifyJarJarRefmap = tasks.register('verifyJarJarRefmap') {
-    group = 'verification'
-    description = 'Fail when the distributable JarJar artifact omits the production mixin refmap.'
-    doLast {
-        def archive = tasks.jarJar.archiveFile.get().asFile
-        def zip = new java.util.zip.ZipFile(archive)
-        try {
-            if (zip.getEntry("${modid}.refmap.json") == null) {
-                throw new GradleException("Distributable jar is missing ${modid}.refmap.json: ${archive}")
-            }
-        } finally {
-            zip.close()
-        }
-    }
-}
-
-tasks.named('reobfJarJar').configure {
-    finalizedBy verifyJarJarRefmap
-}
-
-tasks.register('publishCurseForge', TaskPublishCurseForge) {
-    apiToken = secrets.get("curseforge_token")
-    def mainFile = upload(project.curseforge_project, new File(projectDir, "build/libs/${modid}-${ll_version}.jar"))
-    mainFile.changelog = new File(projectDir, 'changelog.txt').text.split("\n\n\n")[0]
-    mainFile.addEnvironment("Client", "Server")
-    mainFile.addGameVersion("1.20.1")
-    mainFile.addModLoader("Forge","NeoForge")
-    mainFile.addRequirement("farmers-delight")
-    mainFile.addOptional(
-            "delightful",
-            "diet",
-            "serene-seasons",
-            "thirst-was-taken",
-            "touhou-little-maid")
-    mainFile.releaseType = project.releaseType
-    disableVersionDetection()
-}
-
-modrinth {
-    token = secrets.get("modrinth_token")
-    projectId = project.modrinth_project
-    versionName = "Youkai's Homecoming ${project.ll_version}"
-    versionNumber = project.ll_version
-    versionType = project.releaseType
-    uploadFile = new File(projectDir, "build/libs/${modid}-${ll_version}.jar")
-    gameVersions = ["1.20.1"]
-    loaders = ["forge", "neoforge"]
-    changelog = new File(projectDir, 'changelog.txt').text.split("\n\n")[0]
-    dependencies {
-        required.project "farmers-delight"
-        optional.project "diet"
-        optional.project "delightful"
-        optional.project "touhou-little-maid"
-        optional.project "thirst-was-taken"
-        optional.project "serene-seasons"
+    filesMatching(['META-INF/neoforge.mods.toml']) {
+        expand replaceProperties + [project: project]
     }
 }

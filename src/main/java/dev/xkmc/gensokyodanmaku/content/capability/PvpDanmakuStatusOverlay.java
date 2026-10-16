@@ -1,0 +1,102 @@
+package dev.xkmc.gensokyodanmaku.content.capability;
+
+import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.gui.LayeredDraw;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public class PvpDanmakuStatusOverlay implements LayeredDraw.Layer {
+
+	private static final int SHARD = 5;
+	private static final int MIN_ENTRY_WIDTH = 64;
+	private static final int ICON_TEXT_GAP = 4;
+	private static final int RESOURCE_GAP = 14;
+	private static final int EXPIRE_MS = 1500;
+
+	private static final Map<Integer, Status> STATUS = new LinkedHashMap<>();
+
+	public static void update(PvpDanmakuStatusToClient packet) {
+		if (!packet.active()) {
+			if (packet.entityId() < 0) {
+				STATUS.clear();
+			} else {
+				STATUS.remove(packet.entityId());
+			}
+			return;
+		}
+		STATUS.put(packet.entityId(), new Status(
+				"",
+				Math.max(0, packet.lives()),
+				Math.max(0, packet.bombs()),
+				Math.max(0, packet.lives()),
+				Math.max(0, packet.bombs()),
+				new SpellProgress(0, 0, 0, 0, 0, new int[0], clientTick()),
+				Util.getMillis()
+		));
+	}
+
+	public record SpellProgress(int health, int maxHealth, int elapsedTicks, int durationTicks,
+			int completedHealth, int[] healthSegments, int receivedTick) {
+		public SpellProgress {
+			healthSegments = healthSegments == null ? new int[0] : healthSegments.clone();
+		}
+
+		@Override
+		public int[] healthSegments() {
+			return healthSegments.clone();
+		}
+
+		public boolean active() {
+			return healthSegments.length > 0 || maxHealth > 0 || durationTicks > 0;
+		}
+	}
+
+	private static int clientTick() {
+		var player = Minecraft.getInstance().player;
+		return player == null ? 0 : player.tickCount;
+	}
+
+	@org.jetbrains.annotations.Nullable
+	public static SpellProgress spellProgress(int entityId) {
+		Status status = STATUS.get(entityId);
+		return status == null || !status.spell().active() ? null : status.spell();
+	}
+
+	@Override
+	public void render(GuiGraphics g, DeltaTracker deltaTracker) {
+		if (Minecraft.getInstance().screen != null) return;
+		var font = Minecraft.getInstance().font;
+		long now = Util.getMillis();
+		int x = 10;
+		int y = 10;
+		for (var status : STATUS.values()) {
+			if (now - status.time > EXPIRE_MS) continue;
+			String life = "Life: " + resourceCount(status.life);
+			String bomb = "Bomb: " + resourceCount(status.bomb);
+			int bombWidth = font.width(bomb) + PowerInfoOverlay.ICON_SIZE + ICON_TEXT_GAP;
+			int lifeWidth = font.width(life) + PowerInfoOverlay.ICON_SIZE + ICON_TEXT_GAP;
+			int rowWidth = bombWidth + RESOURCE_GAP + lifeWidth;
+			int entryWidth = Math.max(MIN_ENTRY_WIDTH, rowWidth);
+			int rowX = x + (entryWidth - rowWidth) / 2;
+			int rowY = y + 10;
+			PowerInfoOverlay.renderBombIcon(g, rowX, rowY);
+			g.drawString(font, bomb, rowX + PowerInfoOverlay.ICON_SIZE + ICON_TEXT_GAP, rowY, 0xFFFFFFFF, true);
+			rowX += bombWidth + RESOURCE_GAP;
+			PowerInfoOverlay.renderLifeIcon(g, rowX, rowY);
+			g.drawString(font, life, rowX + PowerInfoOverlay.ICON_SIZE + ICON_TEXT_GAP, rowY, 0xFFFFFFFF, true);
+			y += 24;
+		}
+	}
+
+	private static int resourceCount(int value) {
+		return Math.max(0, value / SHARD);
+	}
+
+	private record Status(String name, int life, int bomb, int maxLife, int maxBomb,
+						  SpellProgress spell, long time) {
+	}
+}

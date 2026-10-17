@@ -45,8 +45,7 @@ public class GensokyoDanmaku {
         YHEffects.register();
         modContainer.registerConfig(ModConfig.Type.CLIENT, YHModConfig.CLIENT_SPEC);
         modContainer.registerConfig(ModConfig.Type.COMMON, YHModConfig.COMMON_SPEC);
-        NeoForge.EVENT_BUS.register(this);
-    }
+            }
 
     public static ResourceLocation loc(String id) {
         return ResourceLocation.fromNamespaceAndPath(MODID, id);

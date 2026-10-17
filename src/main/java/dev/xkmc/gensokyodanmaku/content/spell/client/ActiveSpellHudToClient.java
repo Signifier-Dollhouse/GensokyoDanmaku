@@ -1,13 +1,17 @@
 package dev.xkmc.gensokyodanmaku.content.spell.client;
 
 import dev.xkmc.l2serial.network.SerialPacketBase;
-import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.player.Player;
 
+import java.util.ArrayList;
 import java.util.List;
 
-public record ActiveSpellHudToClient(List<ActiveSpellHudToClient.Entry> entries) implements SerialPacketBase<ActiveSpellHudToClient> {
+public record ActiveSpellHudToClient(ArrayList<ActiveSpellHudToClient.Entry> entries) implements SerialPacketBase<ActiveSpellHudToClient> {
+
+	public ActiveSpellHudToClient(List<ActiveSpellHudToClient.Entry> entries) {
+		this(entries instanceof ArrayList<ActiveSpellHudToClient.Entry> al ? al : new ArrayList<>(entries));
+	}
 
 	public record Entry(
 			int hostId,

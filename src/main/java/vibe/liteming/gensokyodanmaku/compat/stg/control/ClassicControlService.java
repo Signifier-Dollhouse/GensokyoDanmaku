@@ -88,7 +88,7 @@ public final class ClassicControlService {
 			return;
 		}
 		if (action == ClassicControlRequestToServer.NON_SPELL_OFF) {
-			SpellContainer.clear(player);
+			SpellContainer.clearActiveNonSpell(player);
 			return;
 		}
 		if (!YHStgApi.isInDanmakuSession(player)) return;

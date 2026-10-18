@@ -86,6 +86,9 @@ public class GeneralEventHandlers {
 	@SubscribeEvent
 	public static void onPlayerClone(PlayerEvent.Clone event) {
 		if (event.isWasDeath()) {
+			// Runtime references are not copied into the new attachment. Stop the
+			// original player's casts before resetting the copied combat metadata.
+			clearPlayerSpells(event.getOriginal());
 			clearPlayerSpells(event.getEntity());
 		}
 	}

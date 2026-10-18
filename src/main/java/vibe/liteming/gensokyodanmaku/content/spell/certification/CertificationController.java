@@ -216,15 +216,6 @@ public class CertificationController {
 			e.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES,
 					author.getEyePosition());
 		}
-		// the floating spell card follows the enemy exactly
-		if (displayItem != null && !displayItem.isRemoved()) {
-			displayItem.setPos(e.getX(), e.getY() + 0.5, e.getZ());
-			if (e.level() instanceof net.minecraft.server.level.ServerLevel level
-					&& e.tickCount % DISPLAY_ITEM_SYNC_INTERVAL == 0) {
-				level.getChunkSource().broadcastAndSend(displayItem,
-						new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(displayItem));
-			}
-		}
 		long gameTime = e.level().getGameTime();
 		if (gameTime - lastSyncTick >= 20) {
 			lastSyncTick = gameTime;
@@ -236,6 +227,18 @@ public class CertificationController {
 			case SUCCESS -> tickSuccess(e);
 			case FAILED, ABORTED, SYSTEM_ERROR -> tickTerminal(e);
 			default -> {
+			}
+		}
+	}
+
+	/** Project the card after this tick's authoritative enemy movement. */
+	public void syncDisplayItem(SpellCertificationEntity e) {
+		if (displayItem != null && !displayItem.isRemoved()) {
+			displayItem.setPos(e.getX(), e.getY() + 0.5, e.getZ());
+			if (e.level() instanceof net.minecraft.server.level.ServerLevel level
+					&& e.tickCount % DISPLAY_ITEM_SYNC_INTERVAL == 0) {
+				level.getChunkSource().broadcastAndSend(displayItem,
+						new net.minecraft.network.protocol.game.ClientboundTeleportEntityPacket(displayItem));
 			}
 		}
 	}
@@ -429,6 +432,9 @@ public class CertificationController {
 			return;
 		}
 		failReason = reason;
+		state = reason == CertificationFailReason.SYSTEM_ERROR
+				|| reason == CertificationFailReason.RUNTIME_LIMIT
+				? CertificationState.SYSTEM_ERROR : CertificationState.FAILED;
 		// A No-Hit contact is a lost battle: run the full danmaku defeat flow
 		// (resource reset, weak, beaten animation, Defeat event) instead of a
 		// quiet combat-state restore.
@@ -438,9 +444,6 @@ public class CertificationController {
 			restoreCombatState();
 		}
 		logState("fail " + reason.id());
-		state = reason == CertificationFailReason.SYSTEM_ERROR
-				|| reason == CertificationFailReason.RUNTIME_LIMIT
-				? CertificationState.SYSTEM_ERROR : CertificationState.FAILED;
 		refund();
 		e.eraseAllDanmaku(null);
 		e.getDanmakuHolder().clearSentQueue();

@@ -63,6 +63,11 @@ public class GDMPackets {
 		toClient(vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertifiedSpellRewardToClient.class);
 		toServer(vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertifiedSpellSnapshotRequestToServer.class);
 		toClient(vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertifiedSpellSnapshotToClient.class);
+
+		// Append new entries to preserve the IDs of existing packet registrations.
+		toClient(vibe.liteming.gensokyodanmaku.content.spell.action.SpellCardPresentationToClient.class);
+		toClient(vibe.liteming.gensokyodanmaku.content.spell.action.SpellTitleToClient.class);
+		toClient(vibe.liteming.gensokyodanmaku.content.spell.market.OpenSpellMarketToClient.class);
 	}
 
 	@SuppressWarnings("unchecked")

@@ -244,14 +244,19 @@ public final class GrazeHelper {
 	}
 
 	public static void closeActiveNonSpellForEditor(ServerPlayer player) {
-		var cap = GrazeCapability.get(player);
-		if (cap != null && cap.getActiveNonSpellCardKey() != null) {
-			cap.clearActiveNonSpellCard();
-		}
+		SpellContainer.clearActiveNonSpell(player);
 	}
 
 	public static boolean forbidSpellCardWithMessage(Player player) {
-		return forbidDanmaku(player);
+		if (forbidDanmaku(player)) return true;
+		if (player instanceof ServerPlayer sp) {
+			var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE.getActiveTrial(sp);
+			if (trial != null && trial.isActive()) {
+				trial.onPlayerCastsOtherSpell();
+				return true;
+			}
+		}
+		return false;
 	}
 
 	public static LivingEntity resolveSpellTarget(Player player) {

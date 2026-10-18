@@ -49,7 +49,11 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 
 
 	public static GrazeCapability get(Player player) {
-		return player.getData(vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku.GRAZE.get());
+		var capability = player.getData(GensokyoDanmaku.GRAZE.get());
+		// Attachments can be deserialized/copied before login or the first tick.
+		// Bind on access so clone cleanup and early client projections have an owner.
+		capability.init(player);
+		return capability;
 	}
 
 	public static class HolderProxy {
@@ -152,8 +156,11 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		}
 	}
 
-	public void onClone(boolean isWasDeath) {
+	@Override
+	public void onClone(Player player, boolean isWasDeath) {
+		init(player);
 		if (isWasDeath) {
+			sessions.clear();
 			hidden = 0;
 			step = 0;
 			invul = 0;
@@ -387,6 +394,12 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 
 	public HitType performDanmakuHit(@Nullable LivingEntity source, float damage,
 			boolean playerSpellProjectile) {
+		// Certification is No-Hit, including contacts during i-frames. Resolve
+		// it before spell bars or novice auto-bomb can turn the contact into BOMB.
+		if (player instanceof ServerPlayer sp
+				&& vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationContactGateway.tryHandleContact(sp)) {
+			return HitType.LAST;
+		}
 		if (!hasInitializedCombatContext(source)) return HitType.NONE;
 		// Timed miss/bomb i-frames still suppress repeated contacts. Spell-cast
 		// protection, however, must not hide a spellcard_init bar: that bar is
@@ -405,30 +418,10 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 				return spellHit;
 			}
 		}
-		// Auto-bomb is still a bomb use for certification purposes. Fail the
-		// trial, but leave resources untouched and absorb this contact so the
-		// player is not double-punished by a normal miss in the same tick.
-		if (player instanceof ServerPlayer sp) {
-			var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE
-					.getActiveTrial(sp);
-			if (trial != null && trial.isActive()) {
-				trial.onPlayerBomb();
-				invul = YHModConfig.COMMON.missInvulTime.get();
-				dirty = true;
-				return HitType.INVUL;
-			}
-		}
 		if (getStgCombatMode().autoBombOnHit() && player instanceof ServerPlayer sp
 				&& GrazeHelper.tryCastBombSpell(sp)) {
 			NeoForge.EVENT_BUS.post(new StgBombEvent.Auto(sp, source, erased));
 			return HitType.BOMB;
-		}
-		if (player instanceof ServerPlayer sp) {
-			var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE
-					.getActiveTrial(sp);
-			if (trial != null && trial.isActive()) {
-				trial.onProjectileContact(sp);
-			}
 		}
 		int maxLoss = (int) (YHModConfig.COMMON.maxPowerLossOnMiss.get() * MAX_GRAZE);
 		int loss = Math.min(power / 2, maxLoss);

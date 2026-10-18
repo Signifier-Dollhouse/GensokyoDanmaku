@@ -136,7 +136,11 @@ public final class YHStgApi {
 		if (!cap.isInDanmakuCombat()) {
 			return false;
 		}
-
+		var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE.getActiveTrial(player);
+		if (trial != null && trial.isActive()) {
+			trial.onPlayerBomb();
+			return false;
+		}
 		if (!GrazeHelper.tryCastBombSpell(player)) return false;
 		int erased = cap.eraseActiveDanmaku(0, true);
 		cap.sync();

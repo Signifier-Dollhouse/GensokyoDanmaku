@@ -23,6 +23,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.UUID;
 
+@dev.xkmc.l2serial.serialization.marker.SerialClass
 public class SpellCertificationEntity extends ShooterEntity implements SpellRuntimeHost, EntityCachingUser {
 	private static final int DEFEAT_ANIMATION_TICKS = 20;
 	private static final int FALL_ANIMATION_MIN_TICKS = 6;
@@ -56,6 +57,22 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 		// The certification controller owns the lifecycle; ShooterEntity's default
 		// projectile lifetime would otherwise discard a long trial after 100 ticks.
 		return Integer.MAX_VALUE;
+	}
+
+	@Override
+	protected void projectileMove() {
+		// The server controller owns movement. BaseHealthEntity bypasses
+		// LivingEntity.aiStep, so consume its network lerp targets explicitly
+		// on the client instead of integrating a second projectile velocity.
+		if (!level().isClientSide()) return;
+		if (lerpSteps > 0) {
+			lerpPositionAndRotationStep(lerpSteps, lerpX, lerpY, lerpZ, lerpYRot, lerpXRot);
+			lerpSteps--;
+		}
+		if (lerpHeadSteps > 0) {
+			lerpHeadRotationStep(lerpHeadSteps, lerpYHeadRot);
+			lerpHeadSteps--;
+		}
 	}
 
 	@Override
@@ -211,6 +228,7 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 				spellRuntime.tick(this);
 				applySpellMovement();
 			}
+			controller.syncDisplayItem(this);
 			if (controller.isActive() || !danmakuHolder.isEmpty()) {
 				danmakuHolder.tickDanmaku(this, targetEntity());
 			}

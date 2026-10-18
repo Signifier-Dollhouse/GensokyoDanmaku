@@ -506,13 +506,11 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 			// A non-spell is a toggle. Releasing another non-spell first keeps the
 			// single-active-runtime invariant without marking either card broken.
 			if (cap.isNonSpellActive(key)) {
-				// clear active non-spell
-				cap.clearActiveNonSpellCard();
+				SpellContainer.clearActiveNonSpell(sp0);
 				return true;
 			}
 			if (cap.getActiveNonSpellCardKey() != null) {
-				// clear active non-spell
-				cap.clearActiveNonSpellCard();
+				SpellContainer.clearActiveNonSpell(sp0);
 			}
 		} else if (GrazeHelper.forbidSpellCardWithMessage(player)) {
 			return false;

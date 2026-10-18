@@ -1,0 +1,9 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    { "item": "minecraft:paper" },
+    { "item": "minecraft:glowstone_dust" },
+    { "item": "minecraft:lapis_lazuli" }
+  ],
+  "result": { "id": "gensokyo_danmaku:non_spell_aura", "count": 1 }
+}

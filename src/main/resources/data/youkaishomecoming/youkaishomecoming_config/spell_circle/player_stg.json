@@ -1,7 +1,7 @@
 {
   "map": {
 	"youkaishomecoming:player_stg": {
-	  "player_stg_resources": false,
+	  "player_stg_resources": true,
 	  "strokes": [
 		{
 		  "vertex": 64,

@@ -1,0 +1,174 @@
+package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+
+import dev.xkmc.danmakuapi.content.entity.ItemLaserEntity;
+import dev.xkmc.fastprojectileapi.collision.LaserHitHelper;
+import dev.xkmc.l2serial.serialization.marker.SerialClass;
+import dev.xkmc.l2serial.serialization.marker.SerialField;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.DanmakuEntityHelper;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
+
+/** Item laser with authoritative data-driven hit callbacks. */
+@SerialClass
+public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
+	private boolean blockCollision = true;
+	private boolean entityCollision = true;
+	private boolean erased;
+	private boolean expiryHandled;
+	private boolean projectionDirty;
+	@SerialField private double wallDistance = -1;
+	@SerialField private float visualScale = 1;
+
+	public void setVisualScale(float scale) {
+		Vec3 beamStart = position().add(0, getBbHeight() / 2.0, 0);
+		visualScale = Float.isFinite(scale) ? Math.max(0, scale) : 1;
+		refreshDimensions();
+		setPos(beamStart.subtract(0, getBbHeight() / 2.0, 0));
+	}
+
+	@Override
+	protected void updateRotation(Vec3 rotation) {
+		// The mover owns the actual direction; partial-tick interpolation belongs to rendering.
+		setXRot(xRotO + net.minecraft.util.Mth.wrapDegrees((float) Math.toDegrees(rotation.x()) - xRotO));
+		setYRot(yRotO + net.minecraft.util.Mth.wrapDegrees((float) Math.toDegrees(rotation.y()) - yRotO));
+	}
+
+	@Override public float scale() { return super.scale() * visualScale; }
+
+	@Override public float effectiveLength(float partialTick) {
+		return LaserBlockHitEffect.clipLength(super.effectiveLength(partialTick), wallDistance);
+	}
+
+	public double wallDistance() { return wallDistance; }
+	public void applyWallProjection(double distance) {
+		wallDistance = Double.isFinite(distance) ? Math.max(-1, distance) : -1;
+	}
+	public boolean consumeProjectionDirty() {
+		boolean dirty = projectionDirty;
+		projectionDirty = false;
+		return dirty;
+	}
+	private void projectWall(double distance) {
+		if (Math.abs(wallDistance - distance) < 1.0e-4) return;
+		wallDistance = distance;
+		projectionDirty = true;
+	}
+	private void expireOnce(SpellHitContext context, DanmakuEntityHelper.ProjectileData data) {
+		if (expiryHandled) return;
+		expiryHandled = true;
+		RuntimeDanmakuSupport.runExpiry(this, context, data);
+	}
+
+	public RuntimeDanmakuLaserEntity(EntityType<? extends ItemLaserEntity> type, Level level) { super(type, level); }
+	public RuntimeDanmakuLaserEntity(EntityType<? extends ItemLaserEntity> type, LivingEntity owner, Level level) { super(type, owner, level); }
+
+	@Override
+	public void readSpawnData(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
+		super.readSpawnData(buffer);
+		// Item stack and visual scale are restored by PacketCodec without setters.
+		refreshDimensions();
+	}
+
+	@Override public boolean checkBlockHit() {
+		// Block callbacks and their disposition are server-authoritative. The
+		// client has no callback data, so probing walls there would clip a laser
+		// that the server has already resolved as CONTINUE (or leave a DISCARD
+		// laser visible until the next prediction tick).
+		return !level().isClientSide() && blockCollision && super.checkBlockHit();
+	}
+	@Override public boolean checkEntityHit() { return entityCollision && super.checkEntityHit(); }
+
+	@Override
+	public boolean canHitEntity(Entity target) {
+		if (!super.canHitEntity(target)) return false;
+		Entity owner = getOwner();
+		if (owner instanceof Player player && target instanceof LivingEntity living) {
+			return vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
+					.get(player).canPlayerDanmakuHit(living);
+		}
+		return true;
+	}
+
+	@Override
+	public boolean isValid() {
+		return !erased && super.isValid();
+	}
+
+	@Override
+	public void markErased(boolean kill) {
+		erased = true;
+		super.markErased(kill);
+	}
+
+	@Override
+	public void tick() {
+		if (!level().isClientSide() && !erased && !isValid()) {
+			if (!expiryHandled) RuntimeDanmakuSupport.runNaturalExpiry(this);
+			expiryHandled = true;
+			markErased(false);
+			return;
+		}
+		super.tick();
+		if (!level().isClientSide() && !erased && isValid()) RuntimeDanmakuSupport.runTrail(this);
+		if (!level().isClientSide() && isAddedToLevel() && getOwner() instanceof LivingEntity owner) {
+			LaserProjectionToClient.send(owner, java.util.List.of(this));
+		}
+	}
+
+	@Override
+	protected void onHit(LaserHitHelper.LaserHitResult hit) {
+		if (level().isClientSide()) return;
+		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(this);
+		Vec3 start = position().add(0, getBbHeight() / 2f, 0);
+		Vec3 direction = getForward();
+		Vec3 end = start.add(direction.scale(getLength()));
+		for (EntityHitResult entityHit : hit.ehit()) {
+			// Lasers remain dangerous after a target's invulnerability expires.
+			// Damage/STG cooldowns, rather than a lifetime UUID set, gate repeat hits.
+			RuntimeDanmakuSupport.hurtTarget(this, entityHit);
+			SpellHitContext context = SpellHitContext.laserHit(this, SpellHitContext.HitType.ENTITY,
+					position(), getDeltaMovement(), new Vec3(xOld, yOld, zOld), position(), direction,
+					start, end, hit.dst(), entityHit.getLocation(), null, entityHit.getEntity());
+			if (data != null && data.onHitEntity != null && data.onHitEntity.hasRuntimeContext()) data.onHitEntity.executeEntityHit(context);
+			HitBehavior behavior = context.isTerminal() ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorEntity;
+			if (context.disposition() == SpellHitContext.HitDisposition.DISCARD || behavior == HitBehavior.DISCARD) { markErased(false); return; }
+			if (context.disposition() == SpellHitContext.HitDisposition.EXPIRE || behavior == HitBehavior.EXPIRE) {
+				expireOnce(context, data);
+				markErased(false);
+				return;
+			}
+		}
+		if (hit.bhit() != null) {
+			SpellHitContext context = SpellHitContext.laserHit(this, SpellHitContext.HitType.BLOCK,
+					position(), getDeltaMovement(), new Vec3(xOld, yOld, zOld), position(), direction,
+					start, end, hit.dst(), hit.bhit().getLocation(), new Vec3(
+							hit.bhit().getDirection().getNormal().getX(), hit.bhit().getDirection().getNormal().getY(),
+							hit.bhit().getDirection().getNormal().getZ()), null);
+			if (data != null && data.onHitBlock != null && data.onHitBlock.hasRuntimeContext()) data.onHitBlock.executeBlockHit(context);
+			HitBehavior behavior = context.isTerminal() ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorBlock;
+			// An explicit callback disposition acts on the whole laser. The fallback
+			// wall policy instead clips the beam, matching the editor and upstream.
+			if (context.disposition() == SpellHitContext.HitDisposition.DISCARD) {
+				expiryHandled = true;
+				markErased(false);
+			} else if (context.disposition() == SpellHitContext.HitDisposition.EXPIRE) {
+				expireOnce(context, data);
+				markErased(false);
+			} else if (context.disposition() == SpellHitContext.HitDisposition.CONTINUE || behavior == HitBehavior.CONTINUE) {
+				blockCollision = false;
+				projectWall(-1);
+			} else {
+				projectWall(start.distanceTo(hit.bhit().getLocation()));
+				if (behavior == HitBehavior.DISCARD) expiryHandled = true;
+				else if (behavior == HitBehavior.EXPIRE) expireOnce(context, data);
+			}
+		} else projectWall(-1);
+	}
+}

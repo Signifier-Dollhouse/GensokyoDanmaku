@@ -1,0 +1,205 @@
+"""Run the actual virtual holder against fake transport/world adapters (no game startup).
+Checks tick age, packet ordering, reentrant clear and client cache removal.
+Does not verify Mixin application, in-game rendering or real networking.
+Requires Java 21 on PATH. Run: python tools/check_virtual_danmaku_lifecycle.py
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+
+SOURCES = {'Check.java': 'import vibe.liteming.gensokyodanmaku.content.entity.danmaku.VirtualDanmakuHolder;\n'
+               'import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;\n'
+               'import dev.xkmc.danmakuapi.init.DanmakuAPI;\n'
+               'import net.minecraft.world.entity.LivingEntity;\n'
+               'public class Check {\n'
+               ' static void check(boolean b,String m){if(!b)throw new AssertionError(m);}\n'
+               ' public static void main(String[] args){\n'
+               '  var host=new LivingEntity();\n'
+               '  var h=new VirtualDanmakuHolder();var p=new '
+               'SimplifiedProjectile(1);p.action=()->p.valid=false;h.shoot(p);h.tickDanmaku(host,host);\n'
+               '  check(DanmakuAPI.events.equals(java.util.List.of("spawn:1","erase:1")),"spawn/discard '
+               'packet order: "+DanmakuAPI.events);check(h.isEmpty(),"discard must leave holder");\n'
+               '  DanmakuAPI.events.clear();var h2=new VirtualDanmakuHolder();var a=new '
+               'SimplifiedProjectile(2);var b=new '
+               'SimplifiedProjectile(3);a.action=()->h2.erase(host,null);h2.shoot(a);h2.shoot(b);h2.tickDanmaku(host,host);\n'
+               '  check(h2.isEmpty(),"Bomb must clear holder");check(!a.valid && !b.valid,"Bomb must '
+               'invalidate server objects");check(b.ticks==0,"erased bullet ticked after '
+               'Bomb");check(DanmakuAPI.events.equals(java.util.List.of("spawn:2","spawn:3","erase:2","erase:3")),"Bomb '
+               'order: "+DanmakuAPI.events);\n'
+               '  DanmakuAPI.events.clear();var h3=new VirtualDanmakuHolder();var c=new '
+               'SimplifiedProjectile(4);c.action=()->{var child=new '
+               'SimplifiedProjectile(5);h3.shoot(child);child.markErased(false);c.valid=false;};h3.shoot(c);h3.tickDanmaku(host,host);\n'
+               '  check(!DanmakuAPI.events.contains("spawn:5"),"erased callback child resurrected");\n'
+               '  System.out.println("PASS: first-tick discard order, reentrant Bomb clear, erased child '
+               'never spawned");\n'
+               ' }\n'
+               '}',
+ 'dev/xkmc/danmakuapi/content/virtual/DanmakuManager.java': 'package dev.xkmc.danmakuapi.content.virtual;\n'
+                                                            'public class DanmakuManager { public static '
+                                                            'void '
+                                                            'send(net.minecraft.world.entity.LivingEntity '
+                                                            'h,java.util.List<dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile> '
+                                                            'ps){for(var '
+                                                            'p:ps)dev.xkmc.danmakuapi.init.DanmakuAPI.events.add("spawn:"+p.id);} '
+                                                            '}',
+ 'dev/xkmc/danmakuapi/content/virtual/EraseDanmakuToClient.java': 'package '
+                                                                  'dev.xkmc.danmakuapi.content.virtual;\n'
+                                                                  'public record EraseDanmakuToClient(int '
+                                                                  'id,boolean kill) {public static '
+                                                                  'EraseDanmakuToClient '
+                                                                  'of(dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile '
+                                                                  'p,boolean k){return new '
+                                                                  'EraseDanmakuToClient(p.id,k);} public '
+                                                                  'String toString(){return "erase:"+id;}}',
+ 'dev/xkmc/danmakuapi/init/DanmakuAPI.java': 'package dev.xkmc.danmakuapi.init;\n'
+                                             'public class DanmakuAPI { public static final '
+                                             'java.util.List<String> events=new java.util.ArrayList<>(); '
+                                             'public static Handler HANDLER=new Handler(); public static '
+                                             'class Handler {public void toClientPlayer(Object packet,Object '
+                                             'p){events.add(packet.toString());}} }',
+ 'dev/xkmc/fastprojectileapi/collision/UserCacheHolder.java': 'package '
+                                                              'dev.xkmc.fastprojectileapi.collision;\n'
+                                                              'public class UserCacheHolder {}',
+ 'dev/xkmc/fastprojectileapi/entity/SimplifiedProjectile.java': 'package dev.xkmc.fastprojectileapi.entity;\n'
+                                                                'public class SimplifiedProjectile extends '
+                                                                'net.minecraft.world.entity.Entity {\n'
+                                                                ' public final int id; public boolean '
+                                                                'valid=true; public int ticks; public '
+                                                                'Runnable action=()->{};\n'
+                                                                ' public SimplifiedProjectile(int '
+                                                                'id){this.id=id;} public void '
+                                                                'tick(){ticks++;action.run();} public '
+                                                                'boolean isValid(){return valid;} public '
+                                                                'void poof(){} public void '
+                                                                'markErased(boolean k){valid=false;}\n'
+                                                                '}',
+ 'net/minecraft/server/level/ServerLevel.java': 'package net.minecraft.server.level;\n'
+                                                'public class ServerLevel extends '
+                                                'net.minecraft.world.level.Level {\n'
+                                                ' public ChunkSource getChunkSource(){return new '
+                                                'ChunkSource();}\n'
+                                                ' public static class ChunkSource {public ChunkMap '
+                                                'chunkMap=new ChunkMap();}\n'
+                                                ' public static class ChunkMap {public '
+                                                'java.util.List<Object> '
+                                                'getPlayers(net.minecraft.world.level.ChunkPos p,boolean '
+                                                'b){return java.util.List.of(new Object());}}\n'
+                                                '}',
+ 'net/minecraft/world/entity/Entity.java': 'package net.minecraft.world.entity;\n'
+                                           'public class Entity {public net.minecraft.world.phys.Vec3 '
+                                           'position(){return new net.minecraft.world.phys.Vec3();}}',
+ 'net/minecraft/world/entity/LivingEntity.java': 'package net.minecraft.world.entity;\n'
+                                                 'public class LivingEntity extends Entity { public '
+                                                 'net.minecraft.world.level.Level level(){return new '
+                                                 'net.minecraft.server.level.ServerLevel();} public Object '
+                                                 'blockPosition(){return null;} }',
+ 'net/minecraft/world/entity/player/Player.java': 'package net.minecraft.world.entity.player;\n'
+                                                  'public class Player extends '
+                                                  'net.minecraft.world.entity.LivingEntity {}',
+ 'net/minecraft/world/level/ChunkPos.java': 'package net.minecraft.world.level;\n'
+                                            'public class ChunkPos {public ChunkPos(Object p){}}',
+ 'net/minecraft/world/level/Level.java': 'package net.minecraft.world.level;\npublic class Level {}',
+ 'net/minecraft/world/phys/Vec3.java': 'package net.minecraft.world.phys;\n'
+                                       'public class Vec3 { public double distanceToSqr(Vec3 v){return 0;} }'}
+
+
+# Model the external tick wrapper explicitly; SimplifiedProjectile.tick does not age itself.
+SOURCES['dev/xkmc/fastprojectileapi/entity/SimplifiedProjectile.java'] = SOURCES[
+    'dev/xkmc/fastprojectileapi/entity/SimplifiedProjectile.java'].replace(
+        'public int ticks;', 'public int ticks, tickCount, snapshots; public double x, oldX;').replace(
+        'tick(){ticks++;action.run();}',
+        'setOldPosAndRot(){snapshots++;oldX=x;} public int getId(){return id;} '
+        'public void tick(){ticks++;action.run();}')
+SOURCES['Check.java'] = SOURCES['Check.java'].replace(
+    'System.out.println(', '''var h4=new VirtualDanmakuHolder();var moving=new SimplifiedProjectile(6);
+  moving.action=()->{check(moving.snapshots==moving.tickCount,"snapshot/age order");
+   check(moving.oldX==moving.tickCount-1,"previous transform not captured");
+   moving.x=moving.tickCount;if(moving.tickCount>=3)moving.valid=false;};h4.shoot(moving);
+  h4.tickDanmaku(host,host);h4.tickDanmaku(host,host);h4.tickDanmaku(host,host);
+  check(moving.tickCount==3 && moving.x==3 && h4.isEmpty(),"age-based motion/lifetime stalled");
+  var h5=new VirtualDanmakuHolder();var laser=new SimplifiedProjectile(7);final int[] hits={0};
+  laser.action=()->{if(laser.tickCount>2 && laser.tickCount<5)hits[0]++;};h5.shoot(laser);
+  for(int i=0;i<6;i++)h5.tickDanmaku(host,host);
+  check(hits[0]==2,"laser never enters its active age window");
+  ClientEraseCheck.run();
+  System.out.println("PASS: server age/motion/lifetime, laser age window, immediate/idempotent client erasure");
+  System.out.println(''')
+
+SOURCES.update({
+    'vibe/liteming/gensokyodanmaku/content/entity/danmaku/LaserProjectionToClient.java':
+        'package vibe.liteming.gensokyodanmaku.content.entity.danmaku; public class LaserProjectionToClient '
+        '{public static void send(net.minecraft.world.entity.LivingEntity h, '
+        'java.util.List<? extends dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile> p){}}',
+    'vibe/liteming/gensokyodanmaku/content/entity/danmaku/RuntimeDanmakuLaserEntity.java':
+        'package vibe.liteming.gensokyodanmaku.content.entity.danmaku; public class RuntimeDanmakuLaserEntity '
+        'extends dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile '
+        '{public RuntimeDanmakuLaserEntity(){super(20);}public void applyWallProjection(double d){}}',
+    'dev/xkmc/danmakuapi/content/virtual/ClientDanmakuCache.java':
+        'package dev.xkmc.danmakuapi.content.virtual; public class ClientDanmakuCache {}',
+    'it/unimi/dsi/fastutil/ints/Int2ObjectOpenHashMap.java':
+        'package it.unimi.dsi.fastutil.ints; public class Int2ObjectOpenHashMap<T> '
+        'extends java.util.HashMap<Integer,T> {}',
+    'org/spongepowered/asm/mixin/Mixin.java':
+        'package org.spongepowered.asm.mixin; public @interface Mixin {Class<?> value();boolean remap();}',
+    'org/spongepowered/asm/mixin/Final.java':
+        'package org.spongepowered.asm.mixin; public @interface Final {}',
+    'org/spongepowered/asm/mixin/Shadow.java':
+        'package org.spongepowered.asm.mixin; public @interface Shadow {}',
+    'org/spongepowered/asm/mixin/injection/At.java':
+        'package org.spongepowered.asm.mixin.injection; public @interface At {String value();}',
+    'org/spongepowered/asm/mixin/injection/Inject.java':
+        'package org.spongepowered.asm.mixin.injection; public @interface Inject '
+        '{String method();At at();boolean cancellable();}',
+    'org/spongepowered/asm/mixin/injection/callback/CallbackInfo.java':
+        'package org.spongepowered.asm.mixin.injection.callback; public class CallbackInfo '
+        '{public boolean cancelled;public void cancel(){cancelled=true;}}',
+    'ClientEraseCheck.java': '''
+import vibe.liteming.gensokyodanmaku.mixin.client.ClientDanmakuCacheMixin;
+import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+public class ClientEraseCheck {
+ public static void run() {
+  try {
+   var cache=new ClientDanmakuCacheMixin(){};
+   var all=new java.util.LinkedList<SimplifiedProjectile>();
+   var map=new Int2ObjectOpenHashMap<SimplifiedProjectile>();
+   var p=new SimplifiedProjectile(10);var other=new SimplifiedProjectile(11);
+   all.add(p);all.add(other);map.put(10,p);map.put(11,other);
+   for(var name:java.util.List.of("all","map")){
+    var f=ClientDanmakuCacheMixin.class.getDeclaredField(name);f.setAccessible(true);
+    f.set(cache,name.equals("all")?all:map);
+   }
+   var erase=ClientDanmakuCacheMixin.class.getDeclaredMethod(
+    "gensokyoDanmaku$eraseImmediately",int.class,boolean.class,CallbackInfo.class);
+   erase.setAccessible(true);var ci=new CallbackInfo();erase.invoke(cache,10,false,ci);
+   Check.check(ci.cancelled && !p.valid && !map.containsKey(10) && !all.contains(p),
+    "discard left projectile in render list");
+   erase.invoke(cache,10,false,new CallbackInfo());
+   erase.invoke(cache,999,true,new CallbackInfo());
+   Check.check(all.size()==1 && map.size()==1 && other.valid,"erasure touched unrelated bullet");
+  } catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
+ }
+}''',
+})
+
+
+def main():
+    repo = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="gd-lifecycle-") as directory:
+        root = Path(directory)
+        files = []
+        for name, source in SOURCES.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source, encoding="utf-8")
+            files.append(str(path))
+        files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/VirtualDanmakuHolder.java"))
+        files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/mixin/client/ClientDanmakuCacheMixin.java"))
+        files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/LaserProjectionAccess.java"))
+        subprocess.run(["javac", "-encoding", "UTF-8", "-d", str(root / "classes"), *files], check=True)
+        subprocess.run(["java", "-cp", str(root / "classes"), "Check"], check=True)
+
+
+if __name__ == "__main__":
+    main()

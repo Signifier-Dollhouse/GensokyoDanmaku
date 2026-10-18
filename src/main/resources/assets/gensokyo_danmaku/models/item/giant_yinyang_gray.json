@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "gensokyo_danmaku:item/bullet/giant_yinyang/tint",
+    "layer1": "gensokyo_danmaku:item/bullet/giant_yinyang/white_overlay"
+  }
+}

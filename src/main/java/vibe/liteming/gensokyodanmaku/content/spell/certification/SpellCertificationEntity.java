@@ -1,0 +1,298 @@
+package vibe.liteming.gensokyodanmaku.content.spell.certification;
+
+import dev.xkmc.fastprojectileapi.collision.UserCacheHolder;
+import dev.xkmc.fastprojectileapi.entity.EntityCachingUser;
+import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
+import vibe.liteming.gensokyodanmaku.compat.ysm.YsmPresentationSignals;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.VirtualDanmakuHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertificationClientHandler;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
+
+public class SpellCertificationEntity extends ShooterEntity implements SpellRuntimeHost, EntityCachingUser {
+	private static final int DEFEAT_ANIMATION_TICKS = 20;
+	private static final int FALL_ANIMATION_MIN_TICKS = 6;
+
+	public static AttributeSupplier.Builder createAttributes() {
+		return ShooterEntity.createAttributes();
+	}
+
+
+	@Nullable
+	private UUID authorId;
+	@Nullable
+	private CertificationController controller;
+	private final VirtualDanmakuHolder danmakuHolder = new VirtualDanmakuHolder();
+	private int defeatPhaseTicks;
+	private YsmPresentationSignals.Trigger defeatPhase = YsmPresentationSignals.Trigger.IDLE;
+
+	public SpellCertificationEntity(EntityType<? extends ShooterEntity> type, Level level) {
+		super(type, level);
+		setNoGravity(true);
+		setInvisible(true);
+	}
+
+	@Override
+	public boolean isInvisible() {
+		return true;
+	}
+
+	@Override
+	public int lifetime() {
+		// The certification controller owns the lifecycle; ShooterEntity's default
+		// projectile lifetime would otherwise discard a long trial after 100 ticks.
+		return Integer.MAX_VALUE;
+	}
+
+	@Override
+	public void knockback(double strength, double dx, double dz) {
+	}
+
+	public void initCertification(ServerPlayer author, SpellDefinition definition, String definitionHash,
+								  CertificationQuote quote,
+								  long movementSeed, boolean timeoutCompletes) {
+		this.authorId = author.getUUID();
+		this.controller = new CertificationController(this, author, definition, definitionHash, quote,
+				movementSeed, timeoutCompletes);
+	}
+
+	@Nullable
+	public CertificationController controller() {
+		return controller;
+	}
+
+	@Nullable
+	public UUID authorId() {
+		return authorId;
+	}
+
+	public SpellRuntime spellRuntime;
+	public static class TargetSet extends java.util.HashSet<net.minecraft.world.entity.LivingEntity> {
+		@Override
+		public boolean remove(Object o) {
+			if (o instanceof java.util.UUID uuid) {
+				return removeIf(e -> e.getUUID().equals(uuid));
+			}
+			return super.remove(o);
+		}
+	}
+	public final TargetSet targets = new TargetSet();
+
+	public void setSpellRuntime(vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime runtime) {
+		this.spellRuntime = runtime;
+	}
+
+	public SpellRuntime getSpellRuntime() {
+		return this.spellRuntime;
+	}
+
+	public void eraseAllDanmaku(@Nullable LivingEntity target) {
+		danmakuHolder.erase(this, target instanceof Player player ? player : null);
+	}
+
+
+	public record DanmakuHolderShim(SpellCertificationEntity entity) {
+		public int activeProjectileCount() {
+			return entity.danmakuHolder.activeProjectileCount();
+		}
+		public void clearSentQueue() {
+			entity.danmakuHolder.clearSentQueue();
+		}
+	}
+
+	public DanmakuHolderShim getDanmakuHolder() {
+		return new DanmakuHolderShim(this);
+	}
+
+	public void beginDanmakuDefeat() {
+		if (level().isClientSide()) return;
+		defeatPhase = YsmPresentationSignals.Trigger.DEFEAT;
+		defeatPhaseTicks = 0;
+		long now = level().getGameTime();
+		setYsmSignals(getYsmSignals().advance(defeatPhase, false, now)
+				.withCombatMode(YsmPresentationSignals.CombatMode.NONE, now));
+	}
+
+	public boolean defeatPresentationComplete() {
+		return defeatPhase == YsmPresentationSignals.Trigger.PRONE;
+	}
+
+	private void tickDefeatPresentation() {
+		if (defeatPhase == YsmPresentationSignals.Trigger.IDLE
+				|| defeatPhase == YsmPresentationSignals.Trigger.PRONE) return;
+		defeatPhaseTicks++;
+		int limit = defeatPhase == YsmPresentationSignals.Trigger.DEFEAT
+				? DEFEAT_ANIMATION_TICKS : FALL_ANIMATION_MIN_TICKS;
+		if (defeatPhaseTicks < limit) return;
+		defeatPhase = defeatPhase == YsmPresentationSignals.Trigger.DEFEAT
+				? YsmPresentationSignals.Trigger.FALLING : YsmPresentationSignals.Trigger.PRONE;
+		defeatPhaseTicks = 0;
+		setYsmSignals(getYsmSignals().advance(defeatPhase, false, level().getGameTime()));
+	}
+
+	public void applySpellMovement() {
+		if (controller != null && spellRuntime != null) {
+			controller.applySpellMovement(this, spellRuntime.getMovementDirective());
+		}
+	}
+
+
+	public boolean shouldTickSpell() {
+		return controller != null && controller.isActive();
+	}
+
+	public boolean shouldShowSpellCircle() {
+		if (level().isClientSide()) {
+			var state = CertificationClientHandler.getState(getId());
+			return state != null && state.active();
+		}
+		if (controller == null) {
+			return false;
+		}
+		return controller.state() == CertificationState.PREPARE || controller.state() == CertificationState.ACTIVE;
+	}
+
+	public boolean shouldHurt(LivingEntity target) {
+		return target instanceof ServerPlayer p && p.getUUID().equals(authorId);
+	}
+
+	@Override
+	protected void actuallyHurt(DamageSource source, float amount) {
+		if (level().isClientSide || controller == null || !controller.canBeBroken()) {
+			return;
+		}
+		if (controller.state() != CertificationState.ACTIVE) {
+			return;
+		}
+		if (spellRuntime != null) {
+			spellRuntime.hurt(this, source, amount);
+		}
+		float remaining = this.getHealth() - amount;
+		if (remaining > 0) {
+			this.setHealth(remaining);
+			return;
+		}
+		this.setHealth(0);
+		controller.onSpellBroken();
+	}
+
+	public boolean spellHealthTimeoutEndsFight() {
+		return controller != null && controller.canBeBroken();
+	}
+
+	public void settleSpellHealthTimeout() {
+		if (controller != null) controller.onSpellTimeout();
+	}
+
+	@Override
+	public void die(DamageSource source) {
+	}
+
+	@Override
+	public void aiStep() {
+		if (!level().isClientSide() && controller != null) {
+			controller.tick(this);
+			tickDefeatPresentation();
+			if (controller.isActive() && spellRuntime != null && !spellRuntime.isFinished()) {
+				spellRuntime.tick(this);
+				applySpellMovement();
+			}
+			if (controller.isActive() || !danmakuHolder.isEmpty()) {
+				danmakuHolder.tickDanmaku(this, targetEntity());
+			}
+		}
+		super.aiStep();
+	}
+
+	@Override
+	public void shoot(SimplifiedProjectile danmaku) {
+		if (isRemoved() || level().isClientSide()) {
+			danmaku.markErased(true);
+			return;
+		}
+		if (danmaku instanceof net.minecraft.world.entity.Entity entity) {
+			if (!danmakuHolder.shoot(entity)) {
+				super.shoot(danmaku);
+			}
+		} else {
+			super.shoot(danmaku);
+		}
+	}
+
+	@Override
+	public int activeDanmakuCount() {
+		return danmakuHolder.activeProjectileCount();
+	}
+
+	@Override
+	public UserCacheHolder entityCache() {
+		return danmakuHolder.entityCache();
+	}
+
+	@Override
+	public void eraseDanmaku(@Nullable Player player) {
+		danmakuHolder.erase(this, player);
+	}
+
+	@Override
+	public void syncSpellState() {
+		// CertificationStateToClient is sent by CertificationController.syncState().
+	}
+
+	@Override
+	public boolean isBossHost() {
+		return true;
+	}
+
+	@Override
+	public @Nullable LivingEntity owner() {
+		return this;
+	}
+
+	@Override
+	public @Nullable LivingEntity targetEntity() {
+		for (LivingEntity target : targets) {
+			if (target != null && target.isAlive() && !target.isRemoved()) return target;
+		}
+		return null;
+	}
+
+	@Override
+	public float getDamage() {
+		return super.getDamage();
+	}
+
+	public boolean shouldBeSaved() {
+		return false;
+	}
+
+	public boolean isPersistenceRequired() {
+		return false;
+	}
+
+	public boolean removeWhenFarAway(double distance) {
+		return false;
+	}
+
+	@Override
+	public void remove(RemovalReason reason) {
+		if (!level().isClientSide && controller != null && !isRemoved()) {
+			controller.abortIfUnfinished();
+		}
+		super.remove(reason);
+	}
+}

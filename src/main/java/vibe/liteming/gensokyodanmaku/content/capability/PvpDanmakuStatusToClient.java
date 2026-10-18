@@ -1,0 +1,37 @@
+package vibe.liteming.gensokyodanmaku.content.capability;
+
+import dev.xkmc.l2serial.network.SerialPacketBase;
+import net.minecraft.world.entity.player.Player;
+
+public record PvpDanmakuStatusToClient(
+        int entityId,
+        boolean active,
+        String name,
+        int lives,
+        int bombs,
+        int power,
+        int spellHealth,
+        int spellMaxHealth,
+        int spellElapsedTicks,
+        int spellDurationTicks,
+        int spellCompletedHealth,
+        int[] spellHealthSegments
+) implements SerialPacketBase<PvpDanmakuStatusToClient> {
+
+    public static PvpDanmakuStatusToClient status(int id, String name, int life, int bomb, int max1, int max2,
+                                                   GrazeCapability.SpellProgressStatus spell, int power) {
+        var progress = spell == null ? GrazeCapability.SpellProgressStatus.NONE : spell;
+        return new PvpDanmakuStatusToClient(id, true, name == null ? "" : name, life, bomb, power,
+                progress.health(), progress.maxHealth(), progress.elapsedTicks(), progress.durationTicks(),
+                progress.completedHealth(), progress.healthSegments());
+    }
+
+    public static PvpDanmakuStatusToClient clearAll() {
+        return new PvpDanmakuStatusToClient(-1, false, "", 0, 0, 0, 0, 0, 0, 0, 0, new int[0]);
+    }
+
+    @Override
+    public void handle(Player player) {
+        PvpDanmakuStatusOverlay.update(this);
+    }
+}

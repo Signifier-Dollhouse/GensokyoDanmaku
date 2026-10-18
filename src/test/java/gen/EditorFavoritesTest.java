@@ -2,14 +2,14 @@ package gen;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import dev.xkmc.youkaishomecoming.content.spell.action.ContinueSourceAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.DelayAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.SpellActions;
-import dev.xkmc.youkaishomecoming.content.spell.definition.NumberProvider;
-import dev.xkmc.youkaishomecoming.content.spell.definition.PhaseDefinition;
-import dev.xkmc.youkaishomecoming.content.spell.preview.ActionEditorValueUpdatesTest;
-import dev.xkmc.youkaishomecoming.content.spell.preview.ActionFavoriteStore;
-import dev.xkmc.youkaishomecoming.content.spell.preview.ActionListPanel;
+import vibe.liteming.gensokyodanmaku.content.spell.action.ContinueSourceAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.SpellActions;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.PhaseDefinition;
+import vibe.liteming.gensokyodanmaku.content.spell.preview.ActionEditorValueUpdatesTest;
+import vibe.liteming.gensokyodanmaku.content.spell.preview.ActionFavoriteStore;
+import vibe.liteming.gensokyodanmaku.content.spell.preview.ActionListPanel;
 import net.minecraft.resources.ResourceLocation;
 
 import java.io.IOException;

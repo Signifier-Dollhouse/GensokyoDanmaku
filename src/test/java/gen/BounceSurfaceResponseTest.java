@@ -2,30 +2,30 @@ package gen;
 
 import dev.xkmc.fastprojectileapi.entity.AsyncProjectile;
 import dev.xkmc.fastprojectileapi.render.virtual.DanmakuBounceSyncPacket;
-import dev.xkmc.youkaishomecoming.content.entity.danmaku.ItemDanmakuEntity;
-import dev.xkmc.youkaishomecoming.content.spell.action.BounceAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.ContinueSourceAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.DataDrivenTrailAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.DiscardSourceAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.HoldSourceAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.SpellAction;
-import dev.xkmc.youkaishomecoming.content.spell.action.SpellActions;
-import dev.xkmc.youkaishomecoming.content.spell.definition.DanmakuBounceConfig;
-import dev.xkmc.youkaishomecoming.content.spell.definition.NumberProviders;
-import dev.xkmc.youkaishomecoming.content.spell.definition.MoverConfigs;
-import dev.xkmc.youkaishomecoming.content.spell.definition.PhaseDefinition;
-import dev.xkmc.youkaishomecoming.content.spell.definition.SpellDefinition;
-import dev.xkmc.youkaishomecoming.content.spell.definition.SpellDisplay;
-import dev.xkmc.youkaishomecoming.content.spell.definition.SpellItemForm;
-import dev.xkmc.youkaishomecoming.content.spell.difficulty.DifficultyProfile;
-import dev.xkmc.youkaishomecoming.content.spell.mover.BoundedAccelerationMover;
-import dev.xkmc.youkaishomecoming.content.spell.mover.DanmakuMover;
-import dev.xkmc.youkaishomecoming.content.spell.mover.MoverInfo;
-import dev.xkmc.youkaishomecoming.content.spell.physics.DanmakuBounceResolver;
-import dev.xkmc.youkaishomecoming.content.spell.physics.HitHoldMover;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellContext;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellHitContext;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellRuntime;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.ItemDanmakuEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.action.BounceAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.ContinueSourceAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.DataDrivenTrailAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.DiscardSourceAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.HoldSourceAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.SpellActions;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.DanmakuBounceConfig;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProviders;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.MoverConfigs;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.PhaseDefinition;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDisplay;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellItemForm;
+import vibe.liteming.gensokyodanmaku.content.spell.difficulty.DifficultyProfile;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.BoundedAccelerationMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.DanmakuMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.MoverInfo;
+import vibe.liteming.gensokyodanmaku.content.spell.physics.DanmakuBounceResolver;
+import vibe.liteming.gensokyodanmaku.content.spell.physics.HitHoldMover;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -85,13 +85,13 @@ public class BounceSurfaceResponseTest {
 
 	private static void testStoppedNonSpellPreservesDanmaku() {
 		check("NON_SPELL_CLOSE_PRESERVES_ACTIVE_DANMAKU",
-				!dev.xkmc.youkaishomecoming.content.entity.danmaku.SpellProxyLifecycle
+				!vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProxyLifecycle
 						.shouldFinishStoppedGeneration(true, false));
 		check("NON_SPELL_CLOSE_REMOVES_AFTER_DANMAKU_DRAINS",
-				dev.xkmc.youkaishomecoming.content.entity.danmaku.SpellProxyLifecycle
+				vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProxyLifecycle
 						.shouldFinishStoppedGeneration(true, true));
 		check("ACTIVE_NON_SPELL_CONTINUES_GENERATING",
-				!dev.xkmc.youkaishomecoming.content.entity.danmaku.SpellProxyLifecycle
+				!vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProxyLifecycle
 						.shouldFinishStoppedGeneration(false, false));
 	}
 
@@ -128,16 +128,16 @@ public class BounceSurfaceResponseTest {
 		check("HOLD_RELEASES_AFTER_SOURCE_CAST_LOOP_ENDS",
 				!runtime.hasPendingHoldActions() && runtime.getVariable("released") == 1.0);
 		check("FIXED_DURATION_PROXY_RETAINS_PENDING_HOLD",
-				!dev.xkmc.youkaishomecoming.content.entity.danmaku.SpellProxyLifecycle
+				!vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProxyLifecycle
 						.shouldCleanup(20, 20, false, true));
 		check("FIXED_DURATION_PROXY_CLEANS_UP_AFTER_HOLD_RELEASE",
-				dev.xkmc.youkaishomecoming.content.entity.danmaku.SpellProxyLifecycle
+				vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProxyLifecycle
 						.shouldCleanup(20, 20, false, false));
 		check("NATURAL_END_PROXY_RETAINS_PENDING_HOLD",
-				!dev.xkmc.youkaishomecoming.content.entity.danmaku.SpellProxyLifecycle
+				!vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProxyLifecycle
 						.shouldCleanup(-1, 20, true, true));
 		check("NATURAL_END_PROXY_DRIVES_DELAYED_QUEUE_ONLY",
-				!dev.xkmc.youkaishomecoming.content.entity.danmaku.SpellProxyLifecycle
+				!vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProxyLifecycle
 						.castLoopActive(-1, 20, true));
 	}
 
@@ -305,16 +305,16 @@ public class BounceSurfaceResponseTest {
 		check("LOCAL_ACCELERATION_PRESERVES_ORIGINAL_BASIS_AFTER_BOUNCE", rebasedLocal instanceof BoundedAccelerationMover && rebasedLocal != localMover);
 
 		// Non-rebasable movers detach
-		Object polar = new dev.xkmc.youkaishomecoming.content.spell.mover.PolarMover();
-		Object bezier = new dev.xkmc.youkaishomecoming.content.spell.mover.BezierMover();
-		Object formula = new dev.xkmc.youkaishomecoming.content.spell.mover.FormulaMover();
-		Object composite = new dev.xkmc.youkaishomecoming.content.spell.mover.CompositeMover();
-		Object layered = new dev.xkmc.youkaishomecoming.content.spell.mover.LayeredMover();
-		check("POLAR_MOVER_DETACHES_AFTER_BOUNCE", !(polar instanceof dev.xkmc.youkaishomecoming.content.spell.mover.CollisionRebasableMover));
-		check("BEZIER_MOVER_DETACHES_AFTER_BOUNCE", !(bezier instanceof dev.xkmc.youkaishomecoming.content.spell.mover.CollisionRebasableMover));
-		check("FORMULA_MOVER_DETACHES_AFTER_BOUNCE", !(formula instanceof dev.xkmc.youkaishomecoming.content.spell.mover.CollisionRebasableMover));
-		check("COMPOSITE_MOVER_DETACHES_AFTER_BOUNCE", !(composite instanceof dev.xkmc.youkaishomecoming.content.spell.mover.CollisionRebasableMover));
-		check("LAYERED_MOVER_DETACHES_AFTER_BOUNCE", !(layered instanceof dev.xkmc.youkaishomecoming.content.spell.mover.CollisionRebasableMover));
+		Object polar = new vibe.liteming.gensokyodanmaku.content.spell.mover.PolarMover();
+		Object bezier = new vibe.liteming.gensokyodanmaku.content.spell.mover.BezierMover();
+		Object formula = new vibe.liteming.gensokyodanmaku.content.spell.mover.FormulaMover();
+		Object composite = new vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover();
+		Object layered = new vibe.liteming.gensokyodanmaku.content.spell.mover.LayeredMover();
+		check("POLAR_MOVER_DETACHES_AFTER_BOUNCE", !(polar instanceof vibe.liteming.gensokyodanmaku.content.spell.mover.CollisionRebasableMover));
+		check("BEZIER_MOVER_DETACHES_AFTER_BOUNCE", !(bezier instanceof vibe.liteming.gensokyodanmaku.content.spell.mover.CollisionRebasableMover));
+		check("FORMULA_MOVER_DETACHES_AFTER_BOUNCE", !(formula instanceof vibe.liteming.gensokyodanmaku.content.spell.mover.CollisionRebasableMover));
+		check("COMPOSITE_MOVER_DETACHES_AFTER_BOUNCE", !(composite instanceof vibe.liteming.gensokyodanmaku.content.spell.mover.CollisionRebasableMover));
+		check("LAYERED_MOVER_DETACHES_AFTER_BOUNCE", !(layered instanceof vibe.liteming.gensokyodanmaku.content.spell.mover.CollisionRebasableMover));
 	}
 
 	private static void testHoldLifecycleAndSync() {
@@ -427,7 +427,7 @@ public class BounceSurfaceResponseTest {
 		// 4. expire_source selects expiry but still allows later on-hit effects.
 		hitCtx.resolve(SpellHitContext.HitDisposition.UNRESOLVED);
 		ctx.executeList(List.of(
-				new dev.xkmc.youkaishomecoming.content.spell.action.ExpireSourceAction(),
+				new vibe.liteming.gensokyodanmaku.content.spell.action.ExpireSourceAction(),
 				new SpellActions.SetVariable("after_expire", new NumberProviders.Constant(1.0))
 		));
 		check("EXPIRE_SOURCE_ALLOWS_LATER_HIT_ACTIONS",

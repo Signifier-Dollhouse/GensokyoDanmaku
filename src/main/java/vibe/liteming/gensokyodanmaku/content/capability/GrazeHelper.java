@@ -1,0 +1,264 @@
+package vibe.liteming.gensokyodanmaku.content.capability;
+
+import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
+import vibe.liteming.gensokyodanmaku.content.item.danmaku.ISpellItem;
+import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
+import vibe.liteming.gensokyodanmaku.init.data.YHLangData;
+import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
+import vibe.liteming.gensokyodanmaku.init.registrate.YHAttributes;
+import vibe.liteming.gensokyodanmaku.init.registrate.YHSounds;
+import dev.xkmc.l2serial.network.SerialPacketBase;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.api.distmarker.OnlyIn;
+
+public final class GrazeHelper {
+
+	public static final double SPELL_TARGET_RANGE = 64.0;
+
+	private GrazeHelper() {}
+
+	public static boolean isPlayerSpellBeingCast(Player player) {
+		return GrazeCapability.HOLDER.get(player).isPlayerSpellActive()
+				|| SpellContainer.hasActiveSpellCard(player);
+	}
+
+	public static void onPlayerSpellCast(ServerPlayer player) {
+		GrazeCapability.HOLDER.get(player).startPlayerSpell();
+	}
+
+	public static boolean canReceiveDanmaku(Player player) {
+		return player != null && !player.isSpectator() && player.isAlive()
+				&& !player.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder());
+	}
+
+	public static boolean isManualCombatMode() {
+		return YHModConfig.COMMON.manualDanmakuCombat.get();
+	}
+
+	public static int getMaxResource(Player player) {
+		return YHModConfig.COMMON.initialResource.get();
+	}
+
+	public static double getEffectivePowerLevel(Player player) {
+		return Mth.clamp(GrazeCapability.HOLDER.get(player).getPower(), 0, Math.max(0, getMaxPower(player)));
+	}
+
+	public static double getMaximumPowerLevel() {
+		return Math.max(0, YHModConfig.COMMON.danmakuMaxPower.get() + 500);
+	}
+
+	public static int getMaxPower(Player player) {
+		return YHModConfig.COMMON.danmakuMaxPower.get();
+	}
+
+	public static float getHitBoxScale(Player player) {
+		return 1.0f;
+	}
+
+	public static boolean forbidDanmaku(Player player) {
+		return player.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder());
+	}
+
+	public static boolean isSpellStack(ItemStack stack) {
+		if (stack == null || stack.isEmpty()) return false;
+		if (stack.getItem() instanceof ISpellItem spell) {
+			return spell.isCastReady(stack);
+		}
+		return stack.getItem() instanceof dev.xkmc.danmakuapi.content.item.SpellItem;
+	}
+
+	public static boolean hasSpellCard(Player player) {
+		if (player == null) return false;
+		if (player.isCreative() || player.hasPermissions(2)) return true;
+		if (isSpellStack(player.getMainHandItem()) || isSpellStack(player.getOffhandItem())) return true;
+		for (var stack : player.getInventory().items) {
+			if (isSpellStack(stack)) return true;
+		}
+		return false;
+	}
+
+	public static ItemStack findNonSpell(Player player) {
+		if (player == null) return ItemStack.EMPTY;
+		ItemStack main = player.getMainHandItem();
+		if (isAvailableNonSpell(main)) return main;
+		ItemStack off = player.getOffhandItem();
+		if (isAvailableNonSpell(off)) return off;
+		for (var stack : player.getInventory().items) {
+			if (isAvailableNonSpell(stack)) return stack;
+		}
+		return ItemStack.EMPTY;
+	}
+
+	private static boolean isAvailableNonSpell(ItemStack stack) {
+		return isSpellStack(stack) && stack.getItem() instanceof DynamicSpellItem
+				&& DynamicSpellItem.isNonSpell(stack);
+	}
+
+	public static boolean castSpell(ServerPlayer player) {
+		ItemStack stack = vibe.liteming.gensokyodanmaku.content.client.DanmakuClientState.findNextCastableSpellCard(player);
+		if (stack.isEmpty()) return false;
+		return castSpell(player, stack);
+	}
+
+	public static boolean castSpell(ServerPlayer player, ItemStack stack) {
+		if (stack.getItem() instanceof DynamicSpellItem spell) {
+			return spell.castSpell(stack, player, !player.getAbilities().instabuild, true);
+		}
+		return false;
+	}
+
+	public static boolean tryToggleManualCombat(ServerPlayer player) {
+		var cap = GrazeCapability.HOLDER.get(player);
+		boolean next = !cap.isInDanmakuCombat();
+		if (next && forbidDanmaku(player)) return false;
+		if (next && !hasSpellCard(player)) {
+			player.displayClientMessage(YHLangData.STG_NEED_SPELL.get(), true);
+			return false;
+		}
+		cap.setForcedDanmakuCombat(next, true);
+		cap.sync();
+		player.displayClientMessage(next ? YHLangData.STG_ENTER.get()
+				: YHLangData.STG_EXIT.get(), true);
+		return next;
+	}
+
+	public static boolean tryCastBombSpell(ServerPlayer player) {
+		if (forbidDanmaku(player)) return false;
+		ItemStack stack = findSpellCardForAutoBomb(player);
+		if (!(stack.getItem() instanceof ISpellItem spell)) return false;
+		ItemStack activation = stack.copyWithCount(1);
+		// The spell payment router is the only Bomb deduction path.
+		boolean success = spell.castSpell(stack, player, !player.getAbilities().instabuild, true);
+		if (success) GensokyoDanmaku.HANDLER.toClientPlayer(
+				new vibe.liteming.gensokyodanmaku.content.spell.client.SpellCardActivationToClient(activation), player);
+		return success;
+	}
+
+	public static ItemStack findSpellCardForAutoBomb(ServerPlayer player) {
+		ItemStack ordinary = findBombCard(player, false);
+		if (!ordinary.isEmpty() || GrazeCapability.HOLDER.get(player).getBomb() > 0) return ordinary;
+		return findBombCard(player, true);
+	}
+
+	private static ItemStack findBombCard(ServerPlayer player, boolean lastOnly) {
+		java.util.function.Predicate<ItemStack> usable = stack -> {
+			if (!(stack.getItem() instanceof ISpellItem spell) || !spell.isCastReady(stack)) return false;
+			if (stack.getItem() instanceof DynamicSpellItem && DynamicSpellItem.isNonSpell(stack)) return false;
+			boolean last = stack.getItem() instanceof DynamicSpellItem
+					&& DynamicSpellItem.getCardType(stack) == vibe.liteming.gensokyodanmaku.content.spell.definition.SpellCardType.LAST_SPELL;
+			return last == lastOnly && !player.getCooldowns().isOnCooldown(stack.getItem())
+					&& !GrazeCapability.HOLDER.get(player).isSpellCardUnavailable(spellCardKey(stack))
+					&& vibe.liteming.gensokyodanmaku.content.item.danmaku.SpellItemCost.canAfford(player, stack);
+		};
+		if (usable.test(player.getMainHandItem())) return player.getMainHandItem();
+		if (usable.test(player.getOffhandItem())) return player.getOffhandItem();
+		for (ItemStack stack : player.getInventory().items) if (usable.test(stack)) return stack;
+		return ItemStack.EMPTY;
+	}
+
+	public static PlayerDanmakuPolicy.TargetDisposition classifyPlayerSpellTarget(Class<?> entityClass, boolean playerHasTeam) {
+		return PlayerDanmakuPolicy.classifyTarget(
+				net.minecraft.world.entity.player.Player.class.isAssignableFrom(entityClass), playerHasTeam,
+				false,
+				false,
+				net.minecraft.world.entity.monster.Enemy.class.isAssignableFrom(entityClass),
+				net.minecraft.world.entity.NeutralMob.class.isAssignableFrom(entityClass));
+	}
+
+	public record GrazeToClient(int type) implements SerialPacketBase<GrazeToClient> {
+		@Override
+		public void handle(Player player) {
+			playClientSound(type);
+		}
+
+		@OnlyIn(Dist.CLIENT)
+		private static void playClientSound(int type) {
+			var clientPlayer = Minecraft.getInstance().player;
+			if (clientPlayer == null) return;
+			if (type == 0) {
+				var r = clientPlayer.getRandom();
+				clientPlayer.playSound(YHSounds.GRAZE.get(), r.nextFloat() * 0.2f + 1, r.nextFloat() * 0.2f + 1f);
+			} else {
+				clientPlayer.playSound(YHSounds.MISS.get(), 0.7f, 1);
+			}
+		}
+	}
+
+	public static int getInitialResource(Player player) {
+		int add = 0;
+		if (player != null && player.getAttributes() != null && player.getAttributes().hasAttribute(YHAttributes.INITIAL_RESOURCE.holder())) {
+			add = (int) player.getAttributeValue(YHAttributes.INITIAL_RESOURCE.holder());
+		}
+		return YHModConfig.COMMON.initialResource.get() + add;
+	}
+
+	public static int getInitialPower(Player player) {
+		int add = 0;
+		if (player != null && player.getAttributes() != null && player.getAttributes().hasAttribute(YHAttributes.INITIAL_POWER.holder())) {
+			add = (int) player.getAttributeValue(YHAttributes.INITIAL_POWER.holder());
+		}
+		return YHModConfig.COMMON.initialPower.get() + add;
+	}
+
+	public static double getGrazeEffectiveness(Player player) {
+		double add = 0;
+		if (player != null && player.getAttributes() != null && player.getAttributes().hasAttribute(YHAttributes.GRAZE_EFFECTIVENESS.holder())) {
+			add = player.getAttributeValue(YHAttributes.GRAZE_EFFECTIVENESS.holder());
+		}
+		return YHModConfig.COMMON.grazeEffectiveness.get() + add;
+	}
+
+	public static Vec3 getAimDirection(Player player) {
+		return player.getViewVector(1.0F);
+	}
+
+	public static Vec3 getAimTarget(Player player, Vec3 origin) {
+		return origin.add(getAimDirection(player).scale(SPELL_TARGET_RANGE));
+	}
+
+	public static String spellCardKey(ItemStack stack) {
+		if (stack.getItem() instanceof DynamicSpellItem) {
+			var spellId = DynamicSpellItem.getSpellId(stack);
+			if (spellId != null) return "spell:" + spellId;
+		}
+		return "item:" + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+	}
+
+	public static boolean tryForceCloseSpell(ServerPlayer player, ItemStack stack) {
+		if (!SpellContainer.hasActiveSpell(player)) return false;
+		var cap = GrazeCapability.HOLDER.get(player);
+		if (cap.isNonSpellActive(spellCardKey(stack))) {
+			SpellContainer.clearActiveNonSpell(player);
+			cap.clearActiveNonSpellCard();
+			return true;
+		}
+		return SpellContainer.forceCloseActiveSpell(player, spellCardKey(stack));
+	}
+
+	public static void closeActiveNonSpellForEditor(ServerPlayer player) {
+		var cap = GrazeCapability.get(player);
+		if (cap != null && cap.getActiveNonSpellCardKey() != null) {
+			cap.clearActiveNonSpellCard();
+		}
+	}
+
+	public static boolean forbidSpellCardWithMessage(Player player) {
+		return forbidDanmaku(player);
+	}
+
+	public static LivingEntity resolveSpellTarget(Player player) {
+		LivingEntity target = dev.xkmc.l2library.content.raytrace.RayTraceUtil.serverGetTarget(player);
+		if (target != null && target != player && target.isAlive() && target.level() == player.level() && !player.isAlliedTo(target)) {
+			return target;
+		}
+		return null;
+	}
+}

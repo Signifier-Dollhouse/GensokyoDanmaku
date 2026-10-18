@@ -1,0 +1,123 @@
+"""Exercise the actual runtime laser against collision/world adapters, without a game.
+Does not validate live rendering, Mixin application or network transport.
+"""
+from pathlib import Path
+import subprocess
+import tempfile
+
+PREFIX = "vibe/liteming/gensokyodanmaku/"
+SOURCES = {
+"net/minecraft/world/phys/Vec3.java": """package net.minecraft.world.phys;
+public record Vec3(double x,double y,double z){public static final Vec3 ZERO=new Vec3(0,0,0);
+public Vec3 add(double x,double y,double z){return new Vec3(this.x+x,this.y+y,this.z+z);}
+public Vec3 add(Vec3 v){return add(v.x,v.y,v.z);}public Vec3 subtract(double x,double y,double z){return add(-x,-y,-z);}
+public Vec3 scale(double s){return new Vec3(x*s,y*s,z*s);}public double distanceTo(Vec3 v){return Math.sqrt(Math.pow(x-v.x,2)+Math.pow(y-v.y,2)+Math.pow(z-v.z,2));}}""",
+"net/minecraft/util/Mth.java": "package net.minecraft.util;public class Mth{public static float wrapDegrees(float f){f=f%360;if(f>=180)f-=360;if(f< -180)f+=360;return f;}}",
+"net/minecraft/network/RegistryFriendlyByteBuf.java": "package net.minecraft.network;public class RegistryFriendlyByteBuf{}",
+"net/minecraft/world/level/Level.java": """package net.minecraft.world.level;
+public class Level{public boolean isClientSide(){return false;}}""",
+"net/minecraft/world/entity/Entity.java": """package net.minecraft.world.entity;
+import net.minecraft.world.phys.Vec3;public class Entity{public double xOld,yOld,zOld;public int tickCount;public float xRotO,yRotO,xRot,yRot;
+public void setXRot(float f){xRot=f;}public void setYRot(float f){yRot=f;}public float getXRot(){return xRot;}public float getYRot(){return yRot;}
+private Vec3 pos=Vec3.ZERO;public Vec3 position(){return pos;}public void setPos(Vec3 p){pos=p;}
+public Vec3 getForward(){return new Vec3(0,0,1);}public Vec3 getDeltaMovement(){return Vec3.ZERO;}
+public float getBbHeight(){return 0.4f;}public boolean isAddedToLevel(){return false;}
+public net.minecraft.world.level.Level level(){return new net.minecraft.world.level.Level();}public void refreshDimensions(){}}""",
+"net/minecraft/world/entity/LivingEntity.java": "package net.minecraft.world.entity;public class LivingEntity extends Entity{}",
+"net/minecraft/world/entity/player/Player.java": "package net.minecraft.world.entity.player;public class Player extends net.minecraft.world.entity.LivingEntity{}",
+"net/minecraft/world/entity/EntityType.java": "package net.minecraft.world.entity;public class EntityType<T>{}",
+"net/minecraft/world/phys/EntityHitResult.java": """package net.minecraft.world.phys;
+public class EntityHitResult{public net.minecraft.world.entity.Entity getEntity(){return new net.minecraft.world.entity.LivingEntity();}
+public Vec3 getLocation(){return Vec3.ZERO;}}""",
+"net/minecraft/world/phys/BlockHitResult.java": """package net.minecraft.world.phys;
+public record BlockHitResult(Vec3 getLocation){public Direction getDirection(){return new Direction();}
+public static class Direction{public Normal getNormal(){return new Normal();}}
+public static class Normal{public int getX(){return 0;}public int getY(){return 0;}public int getZ(){return -1;}}}""",
+"dev/xkmc/fastprojectileapi/entity/SimplifiedProjectile.java": "package dev.xkmc.fastprojectileapi.entity;public class SimplifiedProjectile extends net.minecraft.world.entity.Entity{protected void updateRotation(net.minecraft.world.phys.Vec3 rot){}}",
+"dev/xkmc/fastprojectileapi/collision/LaserHitHelper.java": """package dev.xkmc.fastprojectileapi.collision;
+public class LaserHitHelper{public record LaserHitResult(net.minecraft.world.phys.Vec3 dst,net.minecraft.world.phys.BlockHitResult bhit,java.util.List<net.minecraft.world.phys.EntityHitResult> ehit){}}""",
+"dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java": """package dev.xkmc.danmakuapi.content.entity;
+import net.minecraft.world.entity.*;import net.minecraft.world.level.Level;
+public class ItemLaserEntity extends dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile{
+public void readSpawnData(net.minecraft.network.RegistryFriendlyByteBuf b){}
+public boolean valid=true;public ItemLaserEntity(EntityType<? extends ItemLaserEntity> t,Level l){}
+public ItemLaserEntity(EntityType<? extends ItemLaserEntity> t,LivingEntity o,Level l){}
+public float scale(){return 1;}public float effectiveLength(float t){return 80;}public double getLength(){return 80;}
+public boolean checkBlockHit(){return true;}public boolean checkEntityHit(){return true;}
+public boolean canHitEntity(Entity e){return true;}public Entity getOwner(){return null;}
+public boolean isValid(){return valid;}public void markErased(boolean k){valid=false;}public void tick(){}
+protected void onHit(dev.xkmc.fastprojectileapi.collision.LaserHitHelper.LaserHitResult hit){}}""",
+"dev/xkmc/l2serial/serialization/marker/SerialClass.java": "package dev.xkmc.l2serial.serialization.marker;public @interface SerialClass{}",
+"dev/xkmc/l2serial/serialization/marker/SerialField.java": "package dev.xkmc.l2serial.serialization.marker;public @interface SerialField{}",
+PREFIX+"content/spell/action/HitBehavior.java": "package vibe.liteming.gensokyodanmaku.content.spell.action;public enum HitBehavior{CONTINUE,DISCARD,EXPIRE}",
+PREFIX+"content/spell/runtime/SpellHitContext.java": """package vibe.liteming.gensokyodanmaku.content.spell.runtime;
+public class SpellHitContext{public enum HitType{ENTITY,BLOCK}public enum HitDisposition{UNRESOLVED,CONTINUE,DISCARD,EXPIRE}
+public HitDisposition d=HitDisposition.UNRESOLVED;public HitDisposition disposition(){return d;}
+public boolean isTerminal(){return d!=HitDisposition.UNRESOLVED;}public static SpellHitContext laserHit(Object...args){return new SpellHitContext();}}""",
+PREFIX+"content/spell/runtime/DanmakuEntityHelper.java": """package vibe.liteming.gensokyodanmaku.content.spell.runtime;
+import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
+public class DanmakuEntityHelper{public static ProjectileData data;
+public static ProjectileData get(Object e){return data;}
+public static class Hook{public SpellHitContext.HitDisposition disposition;
+public boolean hasRuntimeContext(){return true;}public void executeBlockHit(SpellHitContext c){c.d=disposition;}
+public void executeEntityHit(SpellHitContext c){c.d=disposition;}}
+public static class ProjectileData{public Hook onHitBlock,onHitEntity;public HitBehavior hitBehaviorBlock=HitBehavior.CONTINUE,hitBehaviorEntity=HitBehavior.CONTINUE;}}""",
+PREFIX+"content/entity/danmaku/RuntimeDanmakuSupport.java": """package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+public class RuntimeDanmakuSupport{public static int expiry,hits;
+public static void runExpiry(Object a,Object b,Object c){expiry++;}public static void runNaturalExpiry(Object a){expiry++;}
+public static void runTrail(Object a){}public static void hurtTarget(Object a,Object b){hits++;}}""",
+PREFIX+"content/entity/danmaku/LaserProjectionToClient.java": """package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+public class LaserProjectionToClient{public static void send(Object h,Object l){}}""",
+PREFIX+"content/capability/GrazeCapability.java": """package vibe.liteming.gensokyodanmaku.content.capability;
+public class GrazeCapability{public static final GrazeCapability HOLDER=new GrazeCapability();public GrazeCapability get(Object p){return this;}
+public boolean canPlayerDanmakuHit(Object e){return true;}}""",
+"CheckLaser.java": """import vibe.liteming.gensokyodanmaku.content.entity.danmaku.*;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.*;
+import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
+import net.minecraft.world.phys.*;import dev.xkmc.fastprojectileapi.collision.LaserHitHelper.LaserHitResult;
+public class CheckLaser extends RuntimeDanmakuLaserEntity{
+CheckLaser(){super(null,new net.minecraft.world.level.Level());}
+static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
+public static void main(String[]args){
+var turning=new CheckLaser();turning.yRotO=179;
+turning.updateRotation(new Vec3(Math.toRadians(80),Math.toRadians(-179),0));
+check(Math.abs(turning.getYRot()-181)<0.001,"laser seam unwrap failed");
+check(Math.abs(turning.getXRot()-80)<0.001,"laser mover direction was damped instead of projected");
+var data=new DanmakuEntityHelper.ProjectileData();DanmakuEntityHelper.data=data;
+var wall=new Vec3(0,0.2f,10);var hit=new LaserHitResult(wall,new BlockHitResult(wall),java.util.List.of());
+data.hitBehaviorBlock=HitBehavior.DISCARD;var laser=new CheckLaser();laser.onHit(hit);
+check(laser.isValid(),"fallback DISCARD erased entire beam before rendering");
+check(Math.abs(laser.effectiveLength(0)-10)<0.001,"beam not clipped to wall");
+check(laser.consumeProjectionDirty() && !laser.consumeProjectionDirty(),"projection must send only changes");
+laser.onHit(hit);check(!laser.consumeProjectionDirty(),"unchanged beam generated network update");
+laser.onHit(new LaserHitResult(new Vec3(0,0,80),null,java.util.List.of()));
+check(laser.effectiveLength(0)==80 && laser.consumeProjectionDirty(),"wall removal left stale clip");
+data.hitBehaviorBlock=HitBehavior.EXPIRE;var expiring=new CheckLaser();expiring.onHit(hit);expiring.onHit(hit);
+check(expiring.isValid() && RuntimeDanmakuSupport.expiry==1,"wall expiry must run once and keep clipped beam");
+data.onHitBlock=new DanmakuEntityHelper.Hook();data.onHitBlock.disposition=SpellHitContext.HitDisposition.DISCARD;
+var discarded=new CheckLaser();discarded.onHit(hit);check(!discarded.isValid(),"explicit discard failed");
+data.onHitBlock.disposition=SpellHitContext.HitDisposition.CONTINUE;
+var continuing=new CheckLaser();continuing.onHit(hit);
+check(continuing.isValid() && continuing.effectiveLength(0)==80 && !continuing.checkBlockHit(),"explicit continue clipped beam");
+var client=new CheckLaser();client.applyWallProjection(4);check(client.effectiveLength(0)==4,"client projection ignored");
+System.out.println("PASS: wall fallback clips instead of erasing; explicit discard/continue; expiry once; projection changes/clear");
+}}""",
+}
+
+def main():
+    repo=Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="gd-laser-") as directory:
+        root=Path(directory)
+        files=[]
+        for name,source in SOURCES.items():
+            p=root/name
+            p.parent.mkdir(parents=True,exist_ok=True)
+            p.write_text(source,encoding="utf-8")
+            files.append(str(p))
+        for name in ["RuntimeDanmakuLaserEntity.java","LaserBlockHitEffect.java"]:
+            files.append(str(repo/("src/main/java/"+PREFIX+"content/entity/danmaku/"+name)))
+        subprocess.run(["javac","-encoding","UTF-8","-d",str(root/"classes"),*files],check=True)
+        subprocess.run(["java","-cp",str(root/"classes"),"CheckLaser"],check=True)
+
+if __name__=="__main__":
+    main()

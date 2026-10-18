@@ -1,9 +1,9 @@
 package gen;
 
-import dev.xkmc.youkaishomecoming.content.spell.analysis.NumberBounds;
-import dev.xkmc.youkaishomecoming.content.spell.definition.NumberExprParser;
-import dev.xkmc.youkaishomecoming.content.spell.definition.NumberProvider;
-import dev.xkmc.youkaishomecoming.content.spell.definition.NumberProviders;
+import vibe.liteming.gensokyodanmaku.content.spell.analysis.NumberBounds;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberExprParser;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProviders;
 
 /** Focused numeric checks; does not bootstrap FML or the full spell codec. */
 public final class NonSpellPowerBoundsTest {

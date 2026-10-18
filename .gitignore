@@ -17,3 +17,10 @@ temp
 
 # Local dev guidance (not part of the repo)
 AGENTS.md
+
+# Local agent configuration and extracted dependency references
+/.agents/
+/.gemini/
+/dev/
+/net/
+/data/fast_projectile_api/fast_projectile_api_config/spell/test.json

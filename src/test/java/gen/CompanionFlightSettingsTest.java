@@ -1,9 +1,9 @@
 package gen;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
-import dev.xkmc.youkaishomecoming.content.entity.goal.CompanionFlightSettings;
-import dev.xkmc.youkaishomecoming.init.data.YHModConfig;
-import static dev.xkmc.youkaishomecoming.content.entity.goal.CompanionFlightMath.*;
+import vibe.liteming.gensokyodanmaku.content.entity.goal.CompanionFlightSettings;
+import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
+import static vibe.liteming.gensokyodanmaku.content.entity.goal.CompanionFlightMath.*;
 
 /** Real JSON parser/configuration validation without creating a Minecraft world. */
 public final class CompanionFlightSettingsTest {

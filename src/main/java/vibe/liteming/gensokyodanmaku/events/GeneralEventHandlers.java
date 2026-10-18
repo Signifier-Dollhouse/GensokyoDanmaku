@@ -1,0 +1,100 @@
+package vibe.liteming.gensokyodanmaku.events;
+
+import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
+import vibe.liteming.gensokyodanmaku.content.spell.spellcircle.CustomSpellCircleStorage;
+import vibe.liteming.gensokyodanmaku.content.spell.spellcircle.EntitySpellCircleManager;
+import vibe.liteming.gensokyodanmaku.compat.stg.control.ClassicControlService;
+import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuHostProxy;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import dev.xkmc.danmakuapi.api.DanmakuDamageEvent;
+import dev.xkmc.danmakuapi.api.IDanmakuEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.DanmakuEntityHelper;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
+@EventBusSubscriber(modid = GensokyoDanmaku.MODID)
+public class GeneralEventHandlers {
+
+	@SubscribeEvent(priority = EventPriority.HIGHEST)
+	public static void isolateDanmakuProxy(LivingIncomingDamageEvent event) {
+		if (event.getEntity() instanceof DanmakuHostProxy) event.setCanceled(true);
+	}
+
+	@SubscribeEvent(priority = EventPriority.HIGHEST)
+	public static void isolateDanmakuProxy(LivingDeathEvent event) {
+		if (event.getEntity() instanceof DanmakuHostProxy) event.setCanceled(true);
+	}
+
+	@SubscribeEvent
+	public static void resolveDanmakuDamageType(DanmakuDamageEvent event) {
+		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get((net.minecraft.world.entity.Entity) event.getBullet());
+		if (data != null && data.damageTypeOverride != null) {
+			event.setSource(data.damageTypeOverride.resolve(event.getBullet()));
+		}
+	}
+
+	@SubscribeEvent
+	public static void onPlayerTick(PlayerTickEvent.Post event) {
+		if (event.getEntity() instanceof ServerPlayer player) {
+			ClassicControlService.tick(player);
+		}
+	}
+
+	@SubscribeEvent
+	public static void onLevelTick(LevelTickEvent.Post event) {
+		if (event.getLevel() instanceof ServerLevel level) {
+			EntitySpellCircleManager.tickServerLevel(level);
+		}
+	}
+
+	@SubscribeEvent
+	public static void startTracking(PlayerEvent.StartTracking event) {
+		if (event.getEntity() instanceof ServerPlayer player) {
+			EntitySpellCircleManager.syncToPlayer(event.getTarget(), player);
+		}
+	}
+
+	@SubscribeEvent
+	public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
+		if (event.getEntity() instanceof ServerPlayer player) {
+			ClassicControlService.reset(player);
+			CustomSpellCircleStorage.syncAllToPlayer(player);
+		}
+	}
+
+	@SubscribeEvent
+	public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
+		clearPlayerSpells(event.getEntity());
+	}
+
+	@SubscribeEvent
+	public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+		clearPlayerSpells(event.getEntity());
+	}
+
+	@SubscribeEvent
+	public static void onPlayerClone(PlayerEvent.Clone event) {
+		if (event.isWasDeath()) {
+			clearPlayerSpells(event.getEntity());
+		}
+	}
+
+	private static void clearPlayerSpells(LivingEntity entity) {
+		if (entity instanceof ServerPlayer player) {
+			ClassicControlService.reset(player);
+			GrazeCapability.HOLDER.get(player).clearCombatState(true);
+			SpellContainer.clear(player);
+		}
+	}
+}

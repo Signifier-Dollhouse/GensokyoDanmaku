@@ -1,11 +1,11 @@
 package gen;
 
-import dev.xkmc.youkaishomecoming.content.spell.action.PatternEmitter;
-import dev.xkmc.youkaishomecoming.content.spell.definition.AimMode;
-import dev.xkmc.youkaishomecoming.content.spell.definition.NumberProvider;
-import dev.xkmc.youkaishomecoming.content.spell.definition.PatternType;
-import dev.xkmc.youkaishomecoming.content.spell.difficulty.DifficultyModifiers;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellContext;
+import vibe.liteming.gensokyodanmaku.content.spell.action.PatternEmitter;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.AimMode;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.PatternType;
+import vibe.liteming.gensokyodanmaku.content.spell.difficulty.DifficultyModifiers;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Optional;

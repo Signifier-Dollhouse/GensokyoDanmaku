@@ -1,6 +1,6 @@
 package gen;
 
-import static dev.xkmc.youkaishomecoming.content.entity.goal.CompanionFlightMath.*;
+import static vibe.liteming.gensokyodanmaku.content.entity.goal.CompanionFlightMath.*;
 
 /** Standalone deterministic geometry and velocity checks; no game bootstrap. */
 public final class CompanionFlightMathTest {

@@ -1,6 +1,6 @@
 package gen;
 
-import dev.xkmc.youkaishomecoming.content.spell.definition.SpellDisplay;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDisplay;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;

@@ -108,3 +108,36 @@ tasks.withType(ProcessResources).configureEach {
         expand replaceProperties + [project: project]
     }
 }
+
+tasks.named("processResources", ProcessResources) {
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+// Localisation does not require compiling the whole legacy test source set.
+def compileLangOrganizer = tasks.register('compileLangOrganizer', JavaCompile) {
+    source files('src/test/java/organize/ResourceOrganizer.java', 'src/test/java/organize/LangFileOrganizer.java')
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('lang-organizer')
+}
+
+tasks.register('organizeLang', JavaExec) {
+    dependsOn compileLangOrganizer
+    classpath = files(compileLangOrganizer.flatMap { it.destinationDirectory }) + sourceSets.main.compileClasspath
+    mainClass = 'organize.ResourceOrganizer'
+    workingDir = projectDir
+    doLast {
+        def generated = file('src/main/resources/assets/youkaishomecoming/lang/zh_cn.json')
+        def strings = new groovy.json.JsonSlurper().parse(generated)
+        def aliases = [:]
+        strings.each { key, value ->
+            if (key.startsWith('youkaishomecoming.')) {
+                aliases['gensokyo_danmaku.' + key.substring('youkaishomecoming.'.length())] = value
+            }
+        }
+        aliases.each { key, value -> if (!strings.containsKey(key)) strings[key] = value }
+        file('src/main/resources/assets/gensokyo_danmaku/lang/zh_cn.json').setText(
+                groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(strings)) + '\n', 'UTF-8')
+    }
+}
+
+tasks.named('processResources') { mustRunAfter 'organizeLang' }

@@ -1,13 +1,13 @@
 package gen;
 
 import com.mojang.serialization.JsonOps;
-import dev.xkmc.youkaishomecoming.content.spell.action.PatternEmitter;
-import dev.xkmc.youkaishomecoming.content.spell.definition.*;
-import dev.xkmc.youkaishomecoming.content.spell.difficulty.DifficultyModifiers;
-import dev.xkmc.youkaishomecoming.content.spell.feedback.NoopFeedbackSink;
-import dev.xkmc.youkaishomecoming.content.spell.game.RemiliaSpellGeometry;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellContext;
-import dev.xkmc.youkaishomecoming.content.spell.spellcard.CardHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.action.PatternEmitter;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.*;
+import vibe.liteming.gensokyodanmaku.content.spell.difficulty.DifficultyModifiers;
+import vibe.liteming.gensokyodanmaku.content.spell.feedback.NoopFeedbackSink;
+import vibe.liteming.gensokyodanmaku.content.spell.game.RemiliaSpellGeometry;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext;
+import vibe.liteming.gensokyodanmaku.content.spell.spellcard.CardHolder;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
 
@@ -88,18 +88,18 @@ public final class RemiliaSpellPatternTest {
 			@Override public net.minecraft.world.entity.LivingEntity self() { throw new AssertionError("Caster facing must not be read"); }
 			@Override public Vec3 targetVelocity() { return Vec3.ZERO; }
 			@Override public net.minecraft.world.entity.LivingEntity targetEntity() { return null; }
-			@Override public float getDamage(dev.xkmc.youkaishomecoming.init.registrate.YHDanmaku.IDanmakuType type) { return 0; }
+			@Override public float getDamage(vibe.liteming.gensokyodanmaku.init.registrate.YHDanmaku.IDanmakuType type) { return 0; }
 			@Override public void shoot(net.minecraft.world.entity.Entity entity) { throw new AssertionError("No level needed"); }
-			@Override public dev.xkmc.youkaishomecoming.content.entity.danmaku.ItemDanmakuEntity prepareDanmaku(int life, Vec3 velocity,
-					dev.xkmc.youkaishomecoming.init.registrate.YHDanmaku.Bullet type,
-					dev.xkmc.youkaishomecoming.content.spell.definition.DanmakuColor color) { throw new AssertionError("No entities needed"); }
-			@Override public dev.xkmc.youkaishomecoming.content.entity.danmaku.ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 velocity,
-					float length, dev.xkmc.youkaishomecoming.init.registrate.YHDanmaku.Laser type, net.minecraft.world.item.DyeColor color) { throw new AssertionError("No entities needed"); }
-			@Override public dev.xkmc.youkaishomecoming.content.entity.danmaku.TextDanmakuEntity prepareTextDanmaku(int life, Vec3 pos,
+			@Override public vibe.liteming.gensokyodanmaku.content.entity.danmaku.ItemDanmakuEntity prepareDanmaku(int life, Vec3 velocity,
+					vibe.liteming.gensokyodanmaku.init.registrate.YHDanmaku.Bullet type,
+					vibe.liteming.gensokyodanmaku.content.spell.definition.DanmakuColor color) { throw new AssertionError("No entities needed"); }
+			@Override public vibe.liteming.gensokyodanmaku.content.entity.danmaku.ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 velocity,
+					float length, vibe.liteming.gensokyodanmaku.init.registrate.YHDanmaku.Laser type, net.minecraft.world.item.DyeColor color) { throw new AssertionError("No entities needed"); }
+			@Override public vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity prepareTextDanmaku(int life, Vec3 pos,
 					Vec3 direction, float size, String text, int color) { throw new AssertionError("No entities needed"); }
-			@Override public dev.xkmc.youkaishomecoming.content.spell.shooter.ShooterEntity prepareShooter(
-					dev.xkmc.youkaishomecoming.content.spell.shooter.ShooterData data,
-					dev.xkmc.youkaishomecoming.content.spell.spellcard.SpellCard spell) { throw new AssertionError("No entities needed"); }
+			@Override public vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity prepareShooter(
+					vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterData data,
+					vibe.liteming.gensokyodanmaku.content.spell.spellcard.SpellCard spell) { throw new AssertionError("No entities needed"); }
 		};
 		return new SpellContext(holder, null, null, DifficultyModifiers.DEFAULT, null, NoopFeedbackSink.INSTANCE) {
 			private final Map<String, Double> variables = new HashMap<>();

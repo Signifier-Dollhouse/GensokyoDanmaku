@@ -1,7 +1,7 @@
 package gen;
 
-import dev.xkmc.youkaishomecoming.content.entity.youkai.CombatProgress;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellProgressSnapshot;
+import vibe.liteming.gensokyodanmaku.content.entity.youkai.CombatProgress;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellProgressSnapshot;
 
 /** Regression for spell HP larger than a boss's vanilla maximum (600 versus 200). */
 public final class SpellHealthProgressTest {

@@ -1,15 +1,15 @@
 package gen;
 
-import dev.xkmc.youkaishomecoming.content.spell.pilot.predict.Threat;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.predict.ThreatFrame;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.predict.ThreatSemantic;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.PilotProfile;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.PilotState;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.search.ActionModel;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.search.CorridorEvaluator;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.search.PilotSearchNode;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.search.SpatioTemporalSearch;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.threat.*;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.predict.Threat;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.predict.ThreatFrame;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.predict.ThreatSemantic;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.PilotProfile;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.PilotState;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.search.ActionModel;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.search.CorridorEvaluator;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.search.PilotSearchNode;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.search.SpatioTemporalSearch;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.threat.*;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 

@@ -1,8 +1,8 @@
 package gen;
 
-import dev.xkmc.youkaishomecoming.content.entity.danmaku.DanmakuHitBox;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.predict.ThreatSemantic;
-import dev.xkmc.youkaishomecoming.content.spell.pilot.threat.SelfBoxModel;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuHitBox;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.predict.ThreatSemantic;
+import vibe.liteming.gensokyodanmaku.content.spell.pilot.threat.SelfBoxModel;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 

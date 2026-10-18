@@ -2,11 +2,11 @@ package gen;
 
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
-import dev.xkmc.youkaishomecoming.content.spell.condition.SpellCondition;
-import dev.xkmc.youkaishomecoming.content.spell.condition.SpellConditions;
-import dev.xkmc.youkaishomecoming.content.spell.difficulty.DifficultyModifiers;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellContext;
-import dev.xkmc.youkaishomecoming.content.spell.runtime.SpellHitContext;
+import vibe.liteming.gensokyodanmaku.content.spell.condition.SpellCondition;
+import vibe.liteming.gensokyodanmaku.content.spell.condition.SpellConditions;
+import vibe.liteming.gensokyodanmaku.content.spell.difficulty.DifficultyModifiers;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.SharedConstants;
 import net.minecraft.server.Bootstrap;

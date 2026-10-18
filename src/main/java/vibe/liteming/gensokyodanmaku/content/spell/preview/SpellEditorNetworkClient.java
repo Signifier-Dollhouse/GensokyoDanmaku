@@ -1,0 +1,86 @@
+package vibe.liteming.gensokyodanmaku.content.spell.preview;
+
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.function.Supplier;
+
+public class SpellEditorNetworkClient {
+	public static boolean save(SpellDefinition definition) {
+		return trySend(definition, () -> SpellEditorSyncToServer.save(definition, false));
+	}
+
+	public static boolean saveAndReapply(SpellDefinition definition) {
+		return trySend(definition, () -> SpellEditorSyncToServer.save(definition, true));
+	}
+
+	public static boolean importMarket(SpellDefinition definition) {
+		return trySend(definition, () -> SpellEditorSyncToServer.importMarket(definition));
+	}
+
+	public static boolean importMarketRaw(ResourceLocation spellId, String rawJson) {
+		try {
+			sendChunked(SpellEditorSyncToServer.importMarketRaw(spellId, rawJson));
+			return true;
+		} catch (RuntimeException e) {
+			GensokyoDanmaku.LOGGER.error("Failed to encode downloaded market spell {}", spellId, e);
+			Minecraft mc = Minecraft.getInstance();
+			if (mc.player != null) {
+				mc.player.displayClientMessage(Component.translatable(
+						"youkaishomecoming.spell_editor.error.encode_failed"), false);
+			}
+			return false;
+		}
+	}
+
+	public static void delete(ResourceLocation spellId) {
+		GensokyoDanmaku.HANDLER.toServer(SpellEditorSyncToServer.delete(spellId));
+	}
+
+	/**
+	 * Send an editor packet, splitting the definition into UTF-safe chunks when it
+	 * exceeds the {@code writeUtf} limit (32767 chars). The server reassembles the
+	 * chunks keyed by (player, transferId) before executing the action.
+	 */
+	private static void sendChunked(SpellEditorSyncToServer packet) {
+		String json = packet.definitionJson();
+		if (json.length() <= SpellPreviewChunkToClient.MAX_CHUNK_CHARS) {
+			GensokyoDanmaku.HANDLER.toServer(packet);
+			return;
+		}
+		int transferId = (packet.spellId().hashCode() ^ json.hashCode() ^ (int) System.nanoTime()) & 0x7fff_ffff;
+		int total = (json.length() + SpellPreviewChunkToClient.MAX_CHUNK_CHARS - 1)
+				/ SpellPreviewChunkToClient.MAX_CHUNK_CHARS;
+		for (int i = 0; i < total; i++) {
+			int from = i * SpellPreviewChunkToClient.MAX_CHUNK_CHARS;
+			int to = Math.min(json.length(), from + SpellPreviewChunkToClient.MAX_CHUNK_CHARS);
+			GensokyoDanmaku.HANDLER.toServer(
+					SpellEditorSyncToServer.chunk(packet, transferId, i, total, json.substring(from, to)));
+		}
+		GensokyoDanmaku.LOGGER.info("[SpellEditor] sent {} in {} chunks ({} chars)",
+				packet.spellId(), total, json.length());
+	}
+
+	private static boolean trySend(SpellDefinition definition,
+								   Supplier<SpellEditorSyncToServer> packetFactory) {
+		try {
+			sendChunked(packetFactory.get());
+			return true;
+		} catch (RuntimeException e) {
+			GensokyoDanmaku.LOGGER.error("Failed to encode spell editor update for {}",
+					definition.id, e);
+			Minecraft mc = Minecraft.getInstance();
+			if (mc.player != null) {
+				String key = definition.hasLegacyTicker()
+						? "youkaishomecoming.spell_editor.error.legacy_ticker"
+						: "youkaishomecoming.spell_editor.error.encode_failed";
+				mc.player.displayClientMessage(Component.translatable(key), false);
+			}
+			return false;
+		}
+	}
+
+}

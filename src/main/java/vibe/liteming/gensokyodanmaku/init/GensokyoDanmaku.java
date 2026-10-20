@@ -1,6 +1,7 @@
 package vibe.liteming.gensokyodanmaku.init;
 
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
+import vibe.liteming.gensokyodanmaku.content.spell.game.BuiltinSpellCards;
 import vibe.liteming.gensokyodanmaku.content.spell.spellcircle.SpellCircleConfig;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 import vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities;
@@ -61,6 +62,10 @@ public class GensokyoDanmaku {
     }
 
     private void setup(FMLCommonSetupEvent event) {
-        LOGGER.info("Gensokyo Danmaku STG Core initialized.");
+        event.enqueueWork(() -> {
+            BuiltinSpellCards.registerDefaults();
+            LOGGER.info("Gensokyo Danmaku STG Core initialized with {} built-in spell definitions.",
+                    vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRegistry.size());
+        });
     }
 }

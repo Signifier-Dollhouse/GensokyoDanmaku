@@ -35,6 +35,19 @@ public class GeneralEventHandlers {
 			event.setCanceled(true);
 	}
 
+	/** Keep ordinary /yhspell hosts on the same on_damage hook as native Youkai entities. */
+	@SubscribeEvent(priority = EventPriority.LOW)
+	public static void dispatchSpellDamage(LivingDamageEvent.Pre event) {
+		if (event.getEntity().level().isClientSide()
+				|| event.getEntity() instanceof vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity) {
+			return;
+		}
+		var driver = MobSpellManager.getDriver(event.getEntity());
+		if (driver != null && driver.getSpellRuntime() != null) {
+			driver.getSpellRuntime().hurt(driver, event.getSource(), event.getOriginalDamage());
+		}
+	}
+
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
 	public static void isolateDanmakuProxy(LivingDeathEvent event) {
 		if (event.getEntity() instanceof DanmakuHostProxy) event.setCanceled(true);

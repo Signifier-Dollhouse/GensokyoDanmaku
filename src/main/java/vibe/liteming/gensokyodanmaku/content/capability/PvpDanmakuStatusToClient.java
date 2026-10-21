@@ -18,7 +18,8 @@ public record PvpDanmakuStatusToClient(
         int spellElapsedTicks,
         int spellDurationTicks,
         int spellCompletedHealth,
-        int[] spellHealthSegments
+        int[] spellHealthSegments,
+        boolean showHud
 ) implements SerialPacketBase<PvpDanmakuStatusToClient> {
 
     public static PvpDanmakuStatusToClient status(int id, String name, int life, int bomb, int max1, int max2,
@@ -26,11 +27,11 @@ public record PvpDanmakuStatusToClient(
         var progress = spell == null ? GrazeCapability.SpellProgressStatus.NONE : spell;
         return new PvpDanmakuStatusToClient(id, true, name == null ? "" : name, life, bomb, power,
                 progress.health(), progress.maxHealth(), progress.elapsedTicks(), progress.durationTicks(),
-                progress.completedHealth(), progress.healthSegments());
+                progress.completedHealth(), progress.healthSegments(), true);
     }
 
     public static PvpDanmakuStatusToClient clearAll() {
-        return new PvpDanmakuStatusToClient(-1, false, "", 0, 0, 0, 0, 0, 0, 0, 0, new int[0]);
+        return new PvpDanmakuStatusToClient(-1, false, "", 0, 0, 0, 0, 0, 0, 0, 0, new int[0], false);
     }
 
     public static PvpDanmakuStatusToClient spell(Entity entity, SpellRuntime runtime) {
@@ -39,12 +40,12 @@ public record PvpDanmakuStatusToClient(
         return new PvpDanmakuStatusToClient(entity.getId(), true,
                 entity.getDisplayName().getString(), 0, 0, 0,
                 progress.health(), progress.segmentMaxHealth(), progress.elapsedTicks(),
-                progress.durationTicks(), progress.completedHealth(), progress.healthSegments());
+                progress.durationTicks(), progress.completedHealth(), progress.healthSegments(), false);
     }
 
     public static PvpDanmakuStatusToClient clear(int entityId) {
         return new PvpDanmakuStatusToClient(entityId, false, "", 0, 0, 0,
-                0, 0, 0, 0, 0, new int[0]);
+                0, 0, 0, 0, 0, new int[0], false);
     }
 
     @Override

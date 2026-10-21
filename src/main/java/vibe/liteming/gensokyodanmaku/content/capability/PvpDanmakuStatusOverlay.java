@@ -37,7 +37,7 @@ public class PvpDanmakuStatusOverlay implements LayeredDraw.Layer {
 				Math.max(0, packet.power()),
 				new SpellProgress(packet.spellHealth(), packet.spellMaxHealth(), packet.spellElapsedTicks(),
 						packet.spellDurationTicks(), packet.spellCompletedHealth(), packet.spellHealthSegments(), clientTick()),
-				Util.getMillis()
+				packet.showHud(), Util.getMillis()
 		));
 	}
 
@@ -70,13 +70,19 @@ public class PvpDanmakuStatusOverlay implements LayeredDraw.Layer {
 
 	@Override
 	public void render(GuiGraphics g, DeltaTracker deltaTracker) {
-		if (Minecraft.getInstance().screen != null) return;
+		var minecraft = Minecraft.getInstance();
+		if (minecraft.level == null) {
+			STATUS.clear();
+			return;
+		}
+		STATUS.entrySet().removeIf(entry -> minecraft.level.getEntity(entry.getKey()) == null);
+		if (minecraft.screen != null) return;
 		var font = Minecraft.getInstance().font;
 		long now = Util.getMillis();
 		int x = 10;
 		int y = 10;
 		for (var status : STATUS.values()) {
-			if (now - status.time > EXPIRE_MS) continue;
+			if (!status.showHud || now - status.time > EXPIRE_MS) continue;
 			String name = status.name.isBlank() ? "" : status.name + "  ";
 			String life = name + "Life: " + resourceCount(status.life);
 			String bomb = "Bomb: " + resourceCount(status.bomb);
@@ -104,6 +110,6 @@ public class PvpDanmakuStatusOverlay implements LayeredDraw.Layer {
 	}
 
 	private record Status(String name, int life, int bomb, int maxLife, int maxBomb, int power,
-						  SpellProgress spell, long time) {
+						  SpellProgress spell, boolean showHud, long time) {
 	}
 }

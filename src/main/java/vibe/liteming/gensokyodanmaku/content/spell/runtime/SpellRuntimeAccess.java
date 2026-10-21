@@ -9,7 +9,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.mojang.serialization.JsonOps;
-import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
 import net.minecraft.resources.ResourceLocation;
@@ -115,12 +115,11 @@ public class SpellRuntimeAccess {
 		if (def == null) {
 			throw new IllegalArgumentException("Unknown spell: " + spellId);
 		}
-		String spellIdStr = spellId.toString();
 		int count = 0;
 		for (var level : server.getAllLevels()) {
 			for (var entity : level.getAllEntities()) {
-
-				if (entity instanceof SpellRuntimeHost host && host.hasSpell(spellId)) {
+				SpellRuntimeHost host = runtimeHost(entity);
+				if (host != null && host.hasSpell(spellId)) {
 					host.switchSpellDefinition(def, clearScreen);
 					count++;
 				}
@@ -133,15 +132,28 @@ public class SpellRuntimeAccess {
 		int count = 0;
 		for (var level : server.getAllLevels()) {
 			for (var entity : level.getAllEntities()) {
-				if (!(entity instanceof SpellRuntimeHost host) || !host.hasSpell(spellId)) continue;
+				SpellRuntimeHost host = runtimeHost(entity);
+				if (host == null || !host.hasSpell(spellId)) continue;
+				if (host instanceof MobSpellDriver driver) {
+					MobSpellManager.stopSpell(driver.getHost(), eraseProjectiles);
+					count++;
+					continue;
+				}
 				if (eraseProjectiles) host.eraseDanmaku(null);
-				
+				vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(host.getSpellRuntime());
+				host.clearTemporarySpellCircle();
 				host.setSpellRuntime(null);
 				host.syncSpellState();
 				count++;
 			}
 		}
 		return count;
+	}
+
+	@Nullable
+	private static SpellRuntimeHost runtimeHost(Entity entity) {
+		if (entity instanceof SpellRuntimeHost host) return host;
+		return entity instanceof LivingEntity living ? MobSpellManager.getDriver(living) : null;
 	}
 
 	/** Stops active runtimes, optionally erases their projectiles and saved world/global files, and does not broadcast a registry snapshot. */

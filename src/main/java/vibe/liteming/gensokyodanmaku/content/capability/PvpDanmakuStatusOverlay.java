@@ -18,11 +18,22 @@ public class PvpDanmakuStatusOverlay implements LayeredDraw.Layer {
 	private static final int EXPIRE_MS = 1500;
 
 	private static final Map<Integer, Status> STATUS = new LinkedHashMap<>();
+	private static net.minecraft.client.multiplayer.ClientLevel statusLevel;
+
+	private static void checkLevel() {
+		var level = Minecraft.getInstance().level;
+		if (statusLevel != level) {
+			STATUS.clear();
+			statusLevel = level;
+		}
+	}
 
 	public static void update(PvpDanmakuStatusToClient packet) {
+		checkLevel();
 		if (!packet.active()) {
 			if (packet.entityId() < 0) {
-				STATUS.clear();
+				// Ending this player's PvP session must not erase nearby mob spell rings.
+				STATUS.values().removeIf(Status::showHud);
 			} else {
 				STATUS.remove(packet.entityId());
 			}
@@ -64,12 +75,14 @@ public class PvpDanmakuStatusOverlay implements LayeredDraw.Layer {
 
 	@org.jetbrains.annotations.Nullable
 	public static SpellProgress spellProgress(int entityId) {
+		checkLevel();
 		Status status = STATUS.get(entityId);
 		return status == null || !status.spell().active() ? null : status.spell();
 	}
 
 	@Override
 	public void render(GuiGraphics g, DeltaTracker deltaTracker) {
+		checkLevel();
 		var minecraft = Minecraft.getInstance();
 		if (minecraft.level == null) {
 			STATUS.clear();

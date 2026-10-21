@@ -79,10 +79,10 @@ public class GeneralEventHandlers {
 	public static void startTracking(PlayerEvent.StartTracking event) {
 		if (event.getEntity() instanceof ServerPlayer player) {
 			EntitySpellCircleManager.syncToPlayer(event.getTarget(), player);
-			if (event.getTarget() instanceof EntitySpellProxyEntity proxy) proxy.syncSpellState();
+			if (event.getTarget() instanceof EntitySpellProxyEntity proxy) proxy.syncSpellStateToPlayer(player);
 			if (event.getTarget() instanceof LivingEntity living) {
 				var driver = MobSpellManager.getDriver(living);
-				if (driver != null) driver.syncSpellState();
+				if (driver != null) driver.syncSpellStateToPlayer(player);
 			}
 		}
 	}

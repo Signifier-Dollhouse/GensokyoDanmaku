@@ -481,6 +481,9 @@ public class DanmakuProxyEntity extends PathfinderMob
 	@Override
 	public void setSpellRuntime(@Nullable SpellRuntime runtime) {
 		this.runtime = runtime;
+		// All stop entry points (commands, registry and KubeJS) may clear the
+		// runtime directly. Drain existing bullets and release the proxy afterward.
+		this.generationStopped = runtime == null;
 		if (runtime != null && ownerPlayer != null) {
 			runtime.setPermissionLevel(SpellPermissionService.effectiveLevel(ownerPlayer));
 		}

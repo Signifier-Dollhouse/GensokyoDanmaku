@@ -248,7 +248,13 @@ public class EntitySpellProxyEntity extends PathfinderMob
 				runtime.tickDelayed(this);
 			}
 			applySpellMovement();
-			tickDanmaku();
+		}
+		// stop(..., false) clears the cast runtime, but emitted projectiles must
+		// still move, collide and expire instead of freezing in this holder.
+		tickDanmaku();
+		if (runtime == null) {
+			if (danmakuHolder.isEmpty()) cleanup();
+			return;
 		}
 
 		// Check for completion
@@ -471,9 +477,17 @@ public class EntitySpellProxyEntity extends PathfinderMob
 	@Override
 	public void syncSpellState() {
 		if (level().isClientSide()) return;
-		GensokyoDanmaku.HANDLER.toTrackingPlayers(runtime == null
+		GensokyoDanmaku.HANDLER.toTrackingPlayers(spellStatePacket(), this);
+	}
+
+	public void syncSpellStateToPlayer(net.minecraft.server.level.ServerPlayer player) {
+		GensokyoDanmaku.HANDLER.toClientPlayer(spellStatePacket(), player);
+	}
+
+	private PvpDanmakuStatusToClient spellStatePacket() {
+		return runtime == null
 				? PvpDanmakuStatusToClient.clear(getId())
-				: PvpDanmakuStatusToClient.spell(this, runtime), this);
+				: PvpDanmakuStatusToClient.spell(this, runtime);
 	}
 
 	@Override
@@ -514,6 +528,7 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	public boolean isFinished() {
 		if (isRemoved()) return true;
+		if (runtime == null) return danmakuHolder.isEmpty();
 		if (drainingSource != null) {
 			return danmakuHolder.isEmpty() && (runtime == null || !runtime.hasPendingHoldActions());
 		}

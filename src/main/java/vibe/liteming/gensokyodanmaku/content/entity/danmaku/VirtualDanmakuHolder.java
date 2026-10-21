@@ -152,15 +152,22 @@ public class VirtualDanmakuHolder {
 	}
 
 	public void erase(LivingEntity trackingHost, Player player) {
-		for (var danmaku : allDanmakus) {
-			eraseFor(trackingHost, danmaku, player);
+		int write = 0;
+		for (int i = 0; i < allDanmakus.size(); i++) {
+			var danmaku = allDanmakus.get(i);
+			if (shouldErase(danmaku, player)) eraseFor(trackingHost, danmaku, player);
+			else allDanmakus.set(write++, danmaku);
 		}
-		allDanmakus.clear();
+		allDanmakus.subList(write, allDanmakus.size()).clear();
 		if (temp != null) {
-			for (var projectile : temp) eraseFor(trackingHost, projectile, player);
-			temp.clear();
+			int tempWrite = 0;
+			for (var projectile : temp) {
+				if (shouldErase(projectile, player)) eraseFor(trackingHost, projectile, player);
+				else temp.set(tempWrite++, projectile);
+			}
+			temp.subList(tempWrite, temp.size()).clear();
 		}
-		toBeSent.clear();
+		toBeSent.removeIf(projectile -> shouldErase(projectile, player));
 		removeDanmaku = true;
 		flushErases(trackingHost);
 	}
@@ -190,7 +197,9 @@ public class VirtualDanmakuHolder {
 	}
 
 	public int eraseAllDanmakuAndCount(LivingEntity trackingHost, Player player) {
-		int count = allDanmakus.size() + (temp == null ? 0 : temp.size());
+		int count = 0;
+		for (var projectile : allDanmakus) if (shouldErase(projectile, player)) count++;
+		if (temp != null) for (var projectile : temp) if (shouldErase(projectile, player)) count++;
 		erase(trackingHost, player);
 		return count;
 	}
@@ -211,7 +220,7 @@ public class VirtualDanmakuHolder {
 		var it = allDanmakus.iterator();
 		while (it.hasNext()) {
 			var d = it.next();
-			if (d.position().distanceToSqr(center) <= r2) {
+			if (d.position().distanceToSqr(center) <= r2 && shouldErase(d, player)) {
 				eraseFor(trackingHost, d, player);
 				it.remove();
 				count++;
@@ -221,6 +230,10 @@ public class VirtualDanmakuHolder {
 		return count;
 	}
 
+	private boolean shouldErase(SimplifiedProjectile projectile, Player player) {
+		return player == null || projectile.getOwner() != player;
+	}
+
 	/**
 	 * Apply YH's player-scoped erase semantics while retaining GD's host-aware
 	 * batch transport.  A player never erases its own projectiles; this matters
@@ -228,7 +241,6 @@ public class VirtualDanmakuHolder {
 	 * authoritative full clear and always kills the projectile.
 	 */
 	private void eraseFor(LivingEntity trackingHost, SimplifiedProjectile projectile, Player player) {
-		if (player != null && projectile.getOwner() == player) return;
 		sendErasure(trackingHost, projectile, true);
 	}
 }

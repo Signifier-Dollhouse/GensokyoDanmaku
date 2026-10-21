@@ -98,13 +98,17 @@ public final class RuntimeDanmakuSupport {
 	}
 
 	static void runTrailForFlight(SimplifiedProjectile source, Vec3 start, Vec3 incoming, Vec3 end) {
+		runTrailForFlight(source, start, incoming, end, null);
+	}
+
+	static void runTrailForFlight(SimplifiedProjectile source, Vec3 start, Vec3 incoming, Vec3 end, Vec3 clippedEnd) {
 		if (source.level().isClientSide()) return;
 		var data = DanmakuEntityHelper.get(source);
 		var action = data == null ? null : data.onTrail;
 		if (action == null || !action.hasRuntimeContext() || source.tickCount <= 0
 				|| source.tickCount % Math.max(1, data.trailInterval) != 0) return;
 		action.execute(action.cachedHolder(), flightCallback(ProjectileCallbackContext.Kind.TRAIL,
-				source, start, incoming, end));
+				source, start, incoming, end, clippedEnd));
 	}
 
 	/** Explicit editor simulation path; live client projectiles never call this. */
@@ -130,12 +134,18 @@ public final class RuntimeDanmakuSupport {
 
 	private static ProjectileCallbackContext flightCallback(ProjectileCallbackContext.Kind kind,
 			SimplifiedProjectile source, Vec3 position, Vec3 velocity, Vec3 movementEnd) {
+		return flightCallback(kind, source, position, velocity, movementEnd, null);
+	}
+
+	private static ProjectileCallbackContext flightCallback(ProjectileCallbackContext.Kind kind,
+			SimplifiedProjectile source, Vec3 position, Vec3 velocity, Vec3 movementEnd, Vec3 clippedEnd) {
 		if (source instanceof RuntimeDanmakuLaserEntity laser) {
 			Vec3 anchor = position.add(0, laser.getBbHeight() / 2.0, 0);
 			Vec3 direction = laser.getForward();
 			Vec3 end = anchor.add(direction.scale(laser.getLength()));
 			Vec3 clipped = laser.wallDistance() < 0 ? end
 					: anchor.add(direction.scale(Math.min(laser.getLength(), laser.wallDistance())));
+			if (clippedEnd != null) clipped = clippedEnd;
 			return ProjectileCallbackContext.laser(kind, source, anchor, velocity, anchor,
 					movementEnd.add(0, laser.getBbHeight() / 2.0, 0), direction, velocity.length(),
 					anchor, end, clipped, null, null, null);

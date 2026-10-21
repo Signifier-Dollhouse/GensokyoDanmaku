@@ -47,6 +47,8 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 	private boolean blockCollision = true;
 	private boolean entityCollision = true;
 	private boolean erased;
+	private boolean inTick;
+	private final LaserFlight flight = new LaserFlight();
 	private boolean expiryHandled;
 	private final LaserHitCallbackGate hitCallbackGate = new LaserHitCallbackGate();
 	// A one-shot CONTINUE remains authoritative on subsequent overlap ticks.
@@ -206,8 +208,22 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 			markErased(false);
 			return;
 		}
-		if (!level().isClientSide() && !erased && isValid()) RuntimeDanmakuSupport.runTrailBeforeMove(this);
-		super.tick();
+		inTick = true;
+		try {
+			baseTick();
+			if (erased) return;
+			ProjectileMovement movement = updateVelocity(getDeltaMovement(), position());
+			flight.collect(this, movement);
+			setDeltaMovement(movement.vec());
+			updateRotation(movement.rot());
+			setPos(flight.end());
+			onHit(flight.hit());
+			if (!erased) {
+				for (var player : flight.grazed()) doGraze(player);
+				RuntimeDanmakuSupport.runTrailForFlight(this, flight.start(), flight.incoming(), flight.end(),
+						flight.hit().bhit() == null ? null : flight.hit().dst());
+			}
+		} finally { inTick = false; flight.clearCollisionReferences(); }
 		if (!level().isClientSide() && projectionDirty && isAddedToLevel()
 				&& getOwner() instanceof LivingEntity owner) {
 			LaserProjectionToClient.send(owner, java.util.List.of(this));
@@ -219,7 +235,9 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 		if (level().isClientSide()) return;
 		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(this);
 		Vec3 start = position().add(0, getBbHeight() / 2f, 0);
-		Vec3 movementStart = new Vec3(xOld, yOld + getBbHeight() / 2.0, zOld);
+		Vec3 movementStart = inTick ? flight.start().add(0, getBbHeight() / 2.0, 0)
+				: new Vec3(xOld, yOld + getBbHeight() / 2.0, zOld);
+		Vec3 incoming = inTick ? flight.incoming() : getDeltaMovement();
 		Vec3 direction = getForward();
 		Vec3 end = start.add(direction.scale(getLength()));
 		for (EntityHitResult entityHit : hit.ehit()) {
@@ -227,7 +245,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 			// Damage/STG cooldowns, rather than a lifetime UUID set, gate repeat hits.
 			RuntimeDanmakuSupport.hurtTarget(this, entityHit);
 			SpellHitContext context = SpellHitContext.laserHit(this, SpellHitContext.HitType.ENTITY,
-					start, getDeltaMovement(), movementStart, start, direction,
+					start, incoming, movementStart, start, direction,
 					start, end, hit.dst(), entityHit.getLocation(), null, entityHit.getEntity());
 			if (data != null && data.onHitEntity != null && data.onHitEntity.hasRuntimeContext()
 					&& hitCallbackGate.tryConsume()) {
@@ -244,7 +262,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 		}
 		if (hit.bhit() != null) {
 			SpellHitContext context = SpellHitContext.laserHit(this, SpellHitContext.HitType.BLOCK,
-					start, getDeltaMovement(), movementStart, start, direction,
+					start, incoming, movementStart, start, direction,
 					start, end, hit.dst(), hit.bhit().getLocation(), new Vec3(
 							hit.bhit().getDirection().getNormal().getX(), hit.bhit().getDirection().getNormal().getY(),
 							hit.bhit().getDirection().getNormal().getZ()), null);

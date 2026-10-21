@@ -141,7 +141,7 @@ class Runtime {boolean isFinished(){return false;}void tick(SpellCertificationEn
 class Holder {boolean isEmpty(){return true;}void tickDanmaku(SpellCertificationEntity e,Object target){}}
 interface DanmakuBullet {}
 class DanmakuItems {enum Bullet implements DanmakuBullet {BULLET_NAMES}}
-class GDMBullets {enum Shape implements DanmakuBullet{MOON,GIANT_YINYANG}}
+class GDMBullets {enum Shape implements DanmakuBullet{MOON,GIANT_YINYANG,CUSTOM,YINYANG_2D}}
 interface BulletProvider {
  record Constant(DanmakuBullet bullet)implements BulletProvider{}
  record Indexed(List<DanmakuBullet> palette)implements BulletProvider{}

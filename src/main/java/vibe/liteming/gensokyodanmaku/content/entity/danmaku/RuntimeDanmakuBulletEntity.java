@@ -15,6 +15,10 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import org.jetbrains.annotations.Nullable;
+import java.util.UUID;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -26,6 +30,9 @@ import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
 @SerialClass
 public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements RetainedDanmakuOwner {
 	@SerialField private boolean retainOwnerAfterRemoval;
+	/** Freeze eligible player targets when the spell projectile is emitted. */
+	@SerialField private boolean playerSpellDamageRestricted;
+	@SerialField private List<UUID> playerSpellTargets = new ArrayList<>();
 	private Entity retainedOwner;
 
 	@Override
@@ -167,6 +174,19 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	}
 
 	public boolean isHolding() { return mover instanceof HitHoldMover; }
+	public void restrictPlayerSpellDamage(@Nullable LivingEntity target) {
+		playerSpellDamageRestricted = true;
+		playerSpellTargets.clear();
+		if (getOwner() instanceof Player player) {
+			var capability = vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER.get(player);
+			if (target instanceof Player selected && capability.canPlayerDanmakuHit(selected))
+				playerSpellTargets.add(selected.getUUID());
+			for (Player candidate : player.level().players()) {
+				if (candidate != target && capability.canPlayerDanmakuHit(candidate)) playerSpellTargets.add(candidate.getUUID());
+			}
+		}
+	}
+	public boolean isPlayerSpellProjectile() { return playerSpellDamageRestricted; }
 	public void configureCollision(boolean collideBlocks, boolean collideEntities) {
 		setup(damage, lifetime(), !collideBlocks, !collideEntities, getDeltaMovement());
 	}
@@ -261,8 +281,10 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 		if (isHolding() || !super.canHitEntity(target)) return false;
 		Entity owner = getOwner();
 		if (owner instanceof Player player && target instanceof LivingEntity living) {
-			return vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
-					.get(player).canPlayerDanmakuHit(living);
+			if (!vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
+					.get(player).canPlayerDanmakuHit(living)) return false;
+			if (playerSpellDamageRestricted && living instanceof Player
+					&& !playerSpellTargets.contains(living.getUUID())) return false;
 		}
 		return true;
 	}

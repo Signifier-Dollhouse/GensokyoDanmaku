@@ -37,7 +37,8 @@ public final class RuntimeDanmakuSupport {
 			if (cap.prepareDanmakuHitContext(source)) {
 				cap.performDanmakuHit(source,
 						projectile instanceof IDanmakuEntity dan ? dan.damage(target) : 0,
-						owner instanceof net.minecraft.world.entity.player.Player);
+						projectile instanceof RuntimeDanmakuBulletEntity bullet && bullet.isPlayerSpellProjectile()
+								|| projectile instanceof RuntimeDanmakuLaserEntity laser && laser.isPlayerSpellProjectile());
 			}
 			return;
 		}

@@ -69,6 +69,8 @@ public interface LivingCardHolder extends CardHolder {
 		var danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.RUNTIME_DANMAKU.get(), shooter(), self().level());
 		danmaku.setPos(center());
+		if (shooter() instanceof net.minecraft.world.entity.player.Player)
+			danmaku.restrictPlayerSpellDamage(targetEntity());
 		danmaku.setItem(type.get(color).asStack());
 		// Runtime callbacks need both collision probes.  The runtime entity applies
 		// the legacy pass-through default when no block hook is configured.
@@ -79,8 +81,10 @@ public interface LivingCardHolder extends CardHolder {
 
 	@Override
 	default ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 vec, float len, DanmakuLaser type, DyeColor color) {
-		ItemLaserEntity danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(
+		vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.RUNTIME_LASER.get(), shooter(), self().level());
+		if (shooter() instanceof net.minecraft.world.entity.player.Player)
+			danmaku.restrictPlayerSpellDamage(targetEntity());
 		danmaku.setItem(type.get(color).asStack());
 		danmaku.setup(getDamage(type), life, len, true, vec);
 		// Laser geometry/rendering starts half an entity-height above its position.
@@ -99,6 +103,8 @@ public interface LivingCardHolder extends CardHolder {
 		var danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.TEXT_DANMAKU.get(), shooter(), self().level());
 		danmaku.configureText(text, size, textColor);
+		if (shooter() instanceof net.minecraft.world.entity.player.Player)
+			danmaku.restrictPlayerSpellDamage(targetEntity());
 		var type = dev.xkmc.danmakuapi.init.registrate.DanmakuItems.Laser.PENCIL;
 		danmaku.setup(getDamage(type), life, danmaku.length, true, dir);
 		danmaku.setPos(pos.subtract(0, danmaku.getBbHeight() / 2.0, 0));

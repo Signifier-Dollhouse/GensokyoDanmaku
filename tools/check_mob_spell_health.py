@@ -68,6 +68,8 @@ record MobEffectInstance(Object effect,int duration,int amplifier){}
 class YHEffects {static final Effect BEATEN=new Effect();static class Effect{Object holder(){return this;}}}
 class YHModConfig {static final YHModConfig COMMON=new YHModConfig();final Value beatenDurationTicks=new Value();static class Value{int get(){return 1500;}}}
 class YsmSpellHints {static void clearRuntime(Object runtime){}}
+enum DanmakuDeathMode {CLEAR,DRAIN}
+class DrainProxy {void cleanup(){}}
 class Holder {int cleanups;void cleanup(LivingEntity host){cleanups++;}}
 class SpellRuntime {
  int max=0,breaks,hooks,resets;boolean transition,finished;
@@ -80,6 +82,7 @@ class SpellRuntime {
 }
 class MobSpellDriver {
  final LivingEntity host;SpellRuntime runtime=new SpellRuntime();float spellHealth;boolean active=true;
+ DanmakuDeathMode deathMode=DanmakuDeathMode.CLEAR;DrainProxy drainingProxy;boolean hasDrainingDanmaku(){return false;}
  int syncs,spellTickCount,circleClears,sessionCloses;LivingEntity target=new ServerPlayer();
  final Holder danmakuHolder=new Holder();
  MobSpellDriver(LivingEntity host){this.host=host;}

@@ -3,6 +3,8 @@ package vibe.liteming.gensokyodanmaku.compat.kubejs;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuDeathMode;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuDeathModeHolder;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.MobSpellManager;
 
 import java.util.Objects;
 
@@ -26,9 +28,11 @@ public final class YHDanmakuApi {
 
 	private static DanmakuDeathModeHolder holder(Entity entity) {
 		Objects.requireNonNull(entity, "entity");
-		if (!(entity instanceof DanmakuDeathModeHolder holder)) {
-			throw new IllegalArgumentException("Entity does not support danmaku death mode: " + entity.getType());
+		if (entity instanceof DanmakuDeathModeHolder holder) return holder;
+		if (entity instanceof LivingEntity living) {
+			var driver = MobSpellManager.getDriver(living);
+			if (driver != null) return driver;
 		}
-		return holder;
+		throw new IllegalArgumentException("Entity does not support danmaku death mode: " + entity.getType());
 	}
 }

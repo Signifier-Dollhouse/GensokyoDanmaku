@@ -1349,7 +1349,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 				} else return true;
 			}
 			if (!youkai.isAlive() || !EntityStorageHelper.isPresent(youkai))
-				return true;
+				return !vibe.liteming.gensokyodanmaku.content.spell.runtime.MobSpellManager.hasDrainingDanmaku(youkai);
 			return false;
 		}
 

@@ -5,7 +5,6 @@ import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
@@ -48,6 +47,11 @@ public final class MobSpellManager {
 		return driver != null && driver.isActive();
 	}
 
+	public static boolean hasDrainingDanmaku(LivingEntity entity) {
+		MobSpellDriver driver = getDriver(entity);
+		return driver != null && driver.keepsDeathSession();
+	}
+
 	public static void stopSpell(LivingEntity entity, boolean eraseProjectiles) {
 		if (eraseProjectiles) {
 			stopSpell(entity);
@@ -75,11 +79,6 @@ public final class MobSpellManager {
 				it.remove();
 			}
 		}
-	}
-
-	@SubscribeEvent
-	public static void onLivingDeath(LivingDeathEvent event) {
-		stopSpell(event.getEntity());
 	}
 
 	@SubscribeEvent

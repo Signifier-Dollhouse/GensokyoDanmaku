@@ -36,6 +36,7 @@ class Mob extends LivingEntity {Look getLookControl(){return new Look();}static 
 class Player extends LivingEntity {}
 class YHEffects{static final Effect BEATEN=new Effect();static class Effect{Object holder(){return this;}}}
 class YsmSpellHints{static void clearRuntime(Object runtime){}}
+class DrainProxy {boolean removed;boolean isRemoved(){return removed;}void cleanup(){removed=true;}}
 class Runtime {
  boolean finished=true;int remaining=2,casts,delayed;Runnable release=()->{};
  boolean isFinished(){return finished;}boolean hasPendingHoldActions(){return remaining>0;}
@@ -48,6 +49,8 @@ class Holder {
 class Driver {
  LivingEntity host=new LivingEntity(),target=new LivingEntity();Runtime runtime=new Runtime();
  final Holder danmakuHolder=new Holder();boolean active=true;Object activeTargetId;int spellTickCount,stops,syncs,erases;float spellHealth;
+ DrainProxy drainingProxy;boolean hasDrainingDanmaku(){return drainingProxy!=null && !drainingProxy.isRemoved();}
+ void finishOnDeath(){stop();}
  void stop(){stops++;stop(true);}void resetSpellProgress(){}void clearTemporarySpellCircle(){}
  void closeCombatSession(){}LivingEntity targetEntity(){return target;}void updateCombatSession(LivingEntity target){}
  void applySpellMovement(){}void syncSpellState(){syncs++;}void eraseDanmaku(Player player){erases++;}

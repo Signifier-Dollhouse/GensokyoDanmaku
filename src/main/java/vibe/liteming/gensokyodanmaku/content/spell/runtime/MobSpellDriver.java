@@ -4,6 +4,10 @@ import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
 import dev.xkmc.fastprojectileapi.entity.EntityCachingUser;
 import dev.xkmc.fastprojectileapi.collision.UserCacheHolder;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.VirtualDanmakuHolder;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.EntitySpellProxyEntity;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuDeathMode;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuDeathModeHolder;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.RetainedDanmakuOwner;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper;
 import vibe.liteming.gensokyodanmaku.compat.stg.event.StgCombatEvent;
@@ -22,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Objects;
 import java.util.UUID;
 
-public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
+public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, DanmakuDeathModeHolder {
 
 	private final LivingEntity host;
 	private SpellDefinition definition;
@@ -36,6 +40,40 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	private UUID activeTargetId;
 	private boolean ownsCombatSession;
 	private float spellHealth;
+	private DanmakuDeathMode deathMode = DanmakuDeathMode.CLEAR;
+	@Nullable private EntitySpellProxyEntity drainingProxy;
+	private boolean deathHandled;
+
+	@Override
+	public DanmakuDeathMode getDanmakuDeathMode() { return deathMode; }
+
+	@Override
+	public void setDanmakuDeathMode(DanmakuDeathMode mode) {
+		deathMode = Objects.requireNonNull(mode, "mode");
+	}
+
+	public boolean hasDrainingDanmaku() {
+		return drainingProxy != null && !drainingProxy.isRemoved();
+	}
+
+	/** Sessions tick before the manager's Post tick; preserve the death hand-off window. */
+	public boolean keepsDeathSession() {
+		return hasDrainingDanmaku() || !host.isAlive() && !deathHandled
+				&& deathMode == DanmakuDeathMode.DRAIN
+				&& (!danmakuHolder.isEmpty() || runtime != null && runtime.hasPendingHoldActions());
+	}
+
+	private void finishOnDeath() {
+		if (deathHandled) return;
+		deathHandled = true;
+		if (deathMode == DanmakuDeathMode.DRAIN) {
+			drainingProxy = EntitySpellProxyEntity.drainRemaining(host, danmakuHolder, this, runtime);
+		}
+		// Transfer first: callbacks keep their original driver while the proxy
+		// owns the clock and projectile holder. Dead hosts cannot run cast loops.
+		stop(drainingProxy == null);
+		runtime = null;
+	}
 
 	public MobSpellDriver(LivingEntity host, SpellDefinition definition) {
 		this.host = host;
@@ -45,7 +83,21 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	}
 
 	public boolean tick() {
-		if (host == null || host.isRemoved() || !host.isAlive()) {
+		if (drainingProxy != null) {
+			if (host.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder())) {
+				stop();
+				return false;
+			}
+			if (hasDrainingDanmaku()) return true;
+			drainingProxy = null;
+			closeCombatSession();
+			return false;
+		}
+		if (!host.isAlive()) {
+			finishOnDeath();
+			return hasDrainingDanmaku();
+		}
+		if (host.isRemoved()) {
 			stop();
 			return false;
 		}
@@ -117,8 +169,12 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 			runtime = null;
 		}
 		syncSpellState();
-		if (eraseProjectiles) danmakuHolder.cleanup(host);
-		closeCombatSession();
+		if (eraseProjectiles) {
+			danmakuHolder.cleanup(host);
+			if (drainingProxy != null) drainingProxy.cleanup();
+			drainingProxy = null;
+		}
+		if (!hasDrainingDanmaku()) closeCombatSession();
 	}
 
 	public void switchSpell(SpellDefinition definition) {
@@ -197,6 +253,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	}
 
 	public int eraseDanmakuInRadius(Vec3 center, double radius, @Nullable Player player) {
+		if (hasDrainingDanmaku()) return drainingProxy.eraseDanmakuInRadius(center, radius, player);
 		return danmakuHolder.eraseDanmakuInRadius(host, center, radius, player);
 	}
 
@@ -212,9 +269,12 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		return definition;
 	}
 
-	public java.util.List<SimplifiedProjectile> captureSnapshot() { return danmakuHolder.snapshot(); }
+	public java.util.List<SimplifiedProjectile> captureSnapshot() {
+		return hasDrainingDanmaku() ? drainingProxy.getDanmakuHolder().snapshot() : danmakuHolder.snapshot();
+	}
 
 	public boolean eraseCaptured(SimplifiedProjectile projectile) {
+		if (hasDrainingDanmaku()) return drainingProxy.eraseDanmaku(projectile);
 		return danmakuHolder.eraseProjectile(host, projectile, true);
 	}
 
@@ -230,6 +290,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public @Nullable LivingEntity targetEntity() {
+		if (hasDrainingDanmaku()) return drainingProxy.targetEntity();
 		if (!(host instanceof Mob mob)) return null;
 		LivingEntity target = mob.getTarget();
 		return target != null && target.isAlive() && !target.isRemoved() && target.level() == host.level()
@@ -253,6 +314,10 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public void shoot(SimplifiedProjectile danmaku) {
+		if (hasDrainingDanmaku()) {
+			drainingProxy.shoot(danmaku);
+			return;
+		}
 		if (!active) {
 			danmaku.markErased(true);
 			return;
@@ -260,6 +325,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		if (danmaku instanceof ItemBulletEntity bullet && bullet.afterExpiry != null) {
 			bullet.afterExpiry.setup(this);
 		}
+		if (deathMode == DanmakuDeathMode.DRAIN) RetainedDanmakuOwner.retain(danmaku);
 		if (!danmakuHolder.shoot(danmaku)) {
 			SpellRuntimeHost.super.shoot(danmaku);
 		}
@@ -295,6 +361,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public void eraseDanmaku(@Nullable Player player) {
+		if (hasDrainingDanmaku()) drainingProxy.eraseDanmaku(player);
 		danmakuHolder.erase(host, player);
 	}
 
@@ -369,12 +436,13 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		if (source.getEntity() instanceof Player player) {
 			defeated = GrazeHelper.tryDanmakuDefeat(player, host, source);
 		}
-		stop(true);
+		stop(defeated || deathMode == DanmakuDeathMode.CLEAR);
 		return defeated;
 	}
 
 	@Override
 	public int activeDanmakuCount() {
+		if (hasDrainingDanmaku()) return drainingProxy.activeDanmakuCount();
 		return danmakuHolder.activeProjectileCount();
 	}
 

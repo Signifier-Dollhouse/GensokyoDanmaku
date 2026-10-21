@@ -64,14 +64,21 @@ public class EntitySpellProxyEntity extends PathfinderMob
 	/** Keep only emitted danmaku alive, independently of the source's death animation. */
 	@Nullable
 	public static EntitySpellProxyEntity drainRemaining(LivingEntity source, VirtualDanmakuHolder holder) {
+		SpellRuntimeHost host = source instanceof SpellRuntimeHost runtimeHost ? runtimeHost : null;
+		return drainRemaining(source, holder, host, host == null ? null : host.getSpellRuntime());
+	}
+
+	/** Also accepts composed or already stopped hosts whose persistent callbacks remain live. */
+	@Nullable
+	public static EntitySpellProxyEntity drainRemaining(LivingEntity source, VirtualDanmakuHolder holder,
+			@Nullable SpellRuntimeHost host, @Nullable SpellRuntime sourceRuntime) {
 		if (!(source.level() instanceof ServerLevel level)) return null;
-		SpellRuntime sourceRuntime = source instanceof SpellRuntimeHost host ? host.getSpellRuntime() : null;
 		if (holder.isEmpty() && (sourceRuntime == null || !sourceRuntime.hasPendingHoldActions())) return null;
 		var proxy = new EntitySpellProxyEntity(vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.ENTITY_SPELL_PROXY.get(), level);
 		proxy.drainingSource = source;
-		if (source instanceof SpellRuntimeHost host) {
+		if (host != null) {
 			proxy.setTarget(host.targetEntity());
-			proxy.runtime = host.getSpellRuntime();
+			proxy.runtime = sourceRuntime;
 			if (proxy.runtime != null) proxy.runtime.setOnPhaseChange(r -> proxy.syncSpellState());
 		}
 		proxy.copyHostTransform(source);

@@ -16,9 +16,15 @@ public record SetInvulnerableAction(NumberProvider duration) implements SpellAct
 
 	@Override
 	public void execute(SpellContext ctx) {
-		if (ctx.runtime() != null && ctx.self() != null) {
-			ctx.runtime().setCasterInvulnerability(ctx.self().level().getGameTime(), durationTicks(ctx));
+		if (ctx.holder() instanceof vibe.liteming.gensokyodanmaku.content.spell.preview.PreviewCardHolder preview) {
+			ctx.runtime().setCasterInvulnerability(preview.getYsmPresentationTime(), durationTicks(ctx));
+			return;
 		}
+		if (ctx.self() == null || ctx.self().level().isClientSide()) return;
+		// Child patterns protect the caster through its main runtime. Players and
+		// player-owned proxies must never gain declaration invulnerability.
+		var runtime = vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellCasterProtection.runtime(ctx.self());
+		if (runtime != null) runtime.setCasterInvulnerability(ctx.self().level().getGameTime(), durationTicks(ctx));
 	}
 
 	private int durationTicks(SpellContext ctx) {

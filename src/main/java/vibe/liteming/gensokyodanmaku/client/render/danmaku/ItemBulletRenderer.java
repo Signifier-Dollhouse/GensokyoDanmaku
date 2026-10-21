@@ -21,6 +21,17 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
 
 public class ItemBulletRenderer<T extends ItemBulletEntity> extends EntityRenderer<T> implements ProjectileRenderer<T> {
+	private float renderPartialTick;
+	public void preparePartialTick(float partialTick) { renderPartialTick = partialTick; }
+
+	public int renderTint(SimplifiedProjectile entity, int fallback) {
+		if (entity instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity bullet
+				&& bullet.hasCustomTint()) return bullet.getRenderTint(renderPartialTick);
+		if (entity instanceof ItemBulletEntity bullet && bullet.getItem().getItem() instanceof DanmakuItem item
+				&& item.type instanceof vibe.liteming.gensokyodanmaku.init.registrate.GDMBullets.Shape)
+			return 0xff000000 | item.color.getFireworkColor();
+		return fallback;
+	}
 
 	public ItemBulletRenderer(EntityRendererProvider.Context pContext) {
 		super(pContext);
@@ -66,7 +77,7 @@ public class ItemBulletRenderer<T extends ItemBulletEntity> extends EntityRender
 	}
 
 	public void render(T e, float yaw, float pTick, PoseStack pose, MultiBufferSource buffer, int light) {
-		render(e, pTick, pose);
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmProjectileRenderBridge.withBuffer(buffer, () -> render(e, pTick, pose));
 	}
 
 	@Override
@@ -77,6 +88,14 @@ public class ItemBulletRenderer<T extends ItemBulletEntity> extends EntityRender
 	@Override
 	public void render(T e, float pTick, PoseStack pose) {
 		if (!(e.getItem().getItem() instanceof DanmakuItem danmaku)) return;
+		if (vibe.liteming.gensokyodanmaku.compat.ysm.YsmProjectileRenderBridge.render(e, pTick, pose,
+				vibe.liteming.gensokyodanmaku.compat.ysm.YsmProjectileRenderBridge.buffer(),
+				net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, fading(e))) return;
+		renderPartialTick = pTick;
+		// API textures are pre-coloured by DyeColor. Custom ARGB/animations need
+		// neutral art, otherwise the old dye multiplies and distorts the tint.
+		if (e instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity bullet
+				&& bullet.hasCustomTint()) danmaku = danmaku.type.get(net.minecraft.world.item.DyeColor.WHITE).get();
 		pose.pushPose();
 		float scale = e.scale();
 		pose.scale(scale, scale, scale);

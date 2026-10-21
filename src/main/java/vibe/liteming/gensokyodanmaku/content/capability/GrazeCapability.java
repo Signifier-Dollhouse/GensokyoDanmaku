@@ -279,6 +279,8 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 				dirty = true;
 			}
 		}
+		if (!player.level().isClientSide() && (player.isCreative() || player.isSpectator())
+				&& isInDanmakuCombat()) clearCombatState(true);
 		boolean activeCombat = isInDanmakuCombat();
 		if (tempGraze > 0) {
 			tempGraze--;
@@ -394,6 +396,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 
 	public HitType performDanmakuHit(@Nullable LivingEntity source, float damage,
 			boolean playerSpellProjectile) {
+		if (!GrazeHelper.canReceiveDanmaku(player)) return HitType.NONE;
 		// Certification is No-Hit, including contacts during i-frames. Resolve
 		// it before spell bars or novice auto-bomb can turn the contact into BOMB.
 		if (player instanceof ServerPlayer sp
@@ -627,6 +630,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 	}
 
 	public void setForcedDanmakuCombat(boolean enabled, boolean adminBypass) {
+		if (enabled && !GrazeHelper.canReceiveDanmaku(player)) return;
 		if (enabled) {
 			if (!isInDanmakuCombat()) {
 				if (player instanceof ServerPlayer sp) {
@@ -1029,16 +1033,26 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 	}
 
 	private int eraseDanmaku(LivingEntity youkai, Vec3 center, double radius) {
-		if (youkai instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity proxy) {
-			if (radius > 0) return proxy.eraseDanmakuInRadius(center, radius, player);
-			return proxy.eraseAllDanmakuAndCount(player);
-		}
-		if (youkai instanceof vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost host) {
-			host.eraseDanmaku(player);
-			return host.activeDanmakuCount();
-		}
-		return 0;
-	}
+        var driver = vibe.liteming.gensokyodanmaku.content.spell.runtime.MobSpellManager.getDriver(youkai);
+        if (driver != null) {
+            if (radius > 0) return driver.eraseDanmakuInRadius(center, radius, player);
+            int count = driver.activeDanmakuCount();
+            driver.eraseDanmaku(player);
+            return count;
+        }
+        if (youkai instanceof DanmakuProxyEntity proxy) {
+            if (radius > 0) return proxy.eraseDanmakuInRadius(center, radius, player);
+            return proxy.eraseAllDanmakuAndCount(player);
+        }
+        if (youkai instanceof EntitySpellProxyEntity proxy && radius > 0)
+            return proxy.eraseDanmakuInRadius(center, radius, player);
+        if (youkai instanceof vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost host) {
+            int count = host.activeDanmakuCount();
+            host.eraseDanmaku(player);
+            return count;
+        }
+        return 0;
+    }
 
 	private int eraseEnemyDanmakuHosts(ServerLevel sl, AABB area, Vec3 center, double radius,
 									  Set<UUID> erasedYoukai, Set<UUID> erasedProxy) {
@@ -1055,6 +1069,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		}
 		for (var proxy : sl.getEntitiesOfClass(EntitySpellProxyEntity.class, area)) {
 			if (!erasedProxy.add(proxy.getUUID())) continue;
+			if (!shouldEraseEntityProxyHost(proxy)) continue;
 			erased += proxy.eraseDanmakuInRadius(center, radius, player);
 		}
 		return erased;
@@ -1071,9 +1086,19 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		return true;
 	}
 
+    private boolean shouldEraseEntityProxyHost(EntitySpellProxyEntity proxy) {
+        LivingEntity owner = proxy.owner();
+        if (owner == null || owner == player || owner.isAlliedTo(player)) return false;
+        if (owner instanceof Player target)
+            return forcedDanmakuCombat || playerOpponents.contains(target.getUUID());
+        return sessions.containsKey(owner.getUUID()) || proxy.targetEntity() == player
+                || owner instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() == player;
+    }
+
 	private boolean shouldEraseYoukaiHost(LivingEntity youkai) {
 		if (youkai.isAlliedTo(player)) return false;
-		return sessions.containsKey(youkai.getUUID());
+		return sessions.containsKey(youkai.getUUID())
+                || youkai instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() == player;
 	}
 
 

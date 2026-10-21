@@ -48,6 +48,11 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 	}
 
 	@Override
+	public net.minecraft.resources.ResourceLocation getSpellCircle() {
+		return vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku.loc("boss");
+	}
+
+	@Override
 	public boolean isInvisible() {
 		return true;
 	}

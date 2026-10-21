@@ -4,7 +4,7 @@
     "has_tier12": {
       "conditions": {
         "items": [{
-          "items": ["youkaishomecoming:dynamic_spell"],
+          "items": ["gensokyo_danmaku:dynamic_spell"],
           "nbt": "{yh_spell_rank:\"greater_virtue\"}"
         }]
       },
@@ -16,11 +16,11 @@
     "description": { "translate": "advancements.youkaishomecoming.advancements.main.spellcard_tier12.description" },
     "frame": "challenge",
     "hidden": false,
-    "icon": { "item": "youkaishomecoming:last_spell_aura" },
+    "icon": { "item": "gensokyo_danmaku:last_spell_aura" },
     "show_toast": true,
     "title": { "translate": "advancements.youkaishomecoming.advancements.main.spellcard_tier12.title" }
   },
   "requirements": [["has_tier12"]],
-  "rewards": { "loot": ["youkaishomecoming:last_spell_aura_reward"] },
+  "rewards": { "loot": ["gensokyo_danmaku:last_spell_aura_reward"] },
   "sends_telemetry_event": true
 }

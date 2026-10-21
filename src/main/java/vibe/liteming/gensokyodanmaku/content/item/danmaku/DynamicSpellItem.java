@@ -1,5 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.item.danmaku;
 
+import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager;
+
 import vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellValidator;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.SpellItemCost;
 import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
@@ -381,18 +383,38 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 	@Override
 	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
-
-		// 1. Shift+right-click while casting: cancel current spell
+		// Shift+right-click is the universal close action while a spell runtime is
+		// active.  Keep this ahead of the draft editor branch so a non-spell can
+		// always be used to leave combat without accidentally reopening its editor.
 		if (player.isShiftKeyDown() && GrazeHelper.isPlayerSpellBeingCast(player)) {
 			if (!level.isClientSide && player instanceof ServerPlayer sp) {
-				if (GrazeHelper.tryForceCloseSpell(sp, stack)) {
-					sp.displayClientMessage(Component.translatable("youkaishomecoming.spell.cancelled"), true);
-				}
+				GrazeHelper.tryForceCloseSpell(sp, stack);
 			}
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
 		}
-
-		// 2. Shift+right-click on non-spell: open editor
+		if (!level.isClientSide && player instanceof ServerPlayer sp
+				&& !isComplete(stack) && !CertifiedSpellValidator.isCertified(stack)) {
+			// Try the existing legacy namespace repair before releasing a missing id.
+			resolveEditableDefinition(stack, sp);
+			if (clearMissingDraftBinding(stack)) {
+				sp.getInventory().setChanged();
+				sp.containerMenu.broadcastChanges();
+			}
+		}
+		boolean editableDraft = getSpellId(stack) == null
+				|| (!isNonSpell(stack) && !CertifiedSpellValidator.isCertified(stack) && !isComplete(stack));
+		// Drafts cannot enter combat, but a draft held during an already active
+		// duel must still be able to leave it. This is distinct from closing an
+		// active spell runtime above.
+		if (player.isShiftKeyDown() && editableDraft && !level.isClientSide()
+				&& player instanceof ServerPlayer sp
+				&& GrazeCapability.HOLDER.get(sp).isInDanmakuCombat()
+				&& (CertificationManager.INSTANCE.getActiveTrial(sp) == null
+				|| !CertificationManager.INSTANCE.getActiveTrial(sp).isActive())) {
+			GrazeCapability.HOLDER.get(sp).clearCombatState(true);
+			sp.displayClientMessage(YHLangData.STG_EXIT.get(), true);
+			return InteractionResultHolder.sidedSuccess(stack, false);
+		}
 		if (player.isShiftKeyDown() && isNonSpell(stack)) {
 			if (!level.isClientSide && player instanceof ServerPlayer sp) {
 				GrazeHelper.closeActiveNonSpellForEditor(sp);
@@ -409,26 +431,36 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 			}
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
 		}
-
-		// 3. Shift+right-click on spell cards: toggle STG danmaku combat mode
-		if (player.isShiftKeyDown()) {
+		// An unfinished draft is an editor artifact, never a combat toggle.  Keep
+		// Shift+right-click available for editing while allowing the branch above
+		// to close an active spell first.
+		if (player.isShiftKeyDown() && editableDraft) {
 			if (!level.isClientSide && player instanceof ServerPlayer sp) {
-				GrazeHelper.tryToggleManualCombat(sp);
+				if (isNonSpell(stack)) GrazeHelper.closeActiveNonSpellForEditor(sp);
+				if (getSpellId(stack) == null) {
+					GensokyoDanmaku.HANDLER.toClientPlayer(OpenSpellPreviewToClient.draftEditor(), sp);
+				} else {
+					SpellDefinition def = resolveEditableDefinition(stack, sp);
+					if (def == null) {
+						sp.displayClientMessage(Component.literal("Unknown spell: " + getSpellId(stack)), false);
+					} else {
+						OpenSpellPreviewToClient.sendPreview(sp, applyDraftTraits(stack, def));
+					}
+				}
 			}
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
 		}
-
-		// 4. Normal right-click:
-		if (!level.isClientSide && player instanceof ServerPlayer sp
-				&& !isComplete(stack) && !CertifiedSpellValidator.isCertified(stack)) {
-			resolveEditableDefinition(stack, sp);
-			if (clearMissingDraftBinding(stack)) {
-				sp.getInventory().setChanged();
-				sp.containerMenu.broadcastChanges();
+		if (!isNonSpell(stack) && GrazeHelper.forbidSpellCardWithMessage(player))
+			return InteractionResultHolder.fail(stack);
+		if (player.isShiftKeyDown() && GrazeHelper.isManualCombatMode()) {
+			if (!level.isClientSide) {
+				GrazeHelper.tryToggleManualCombat(player);
 			}
+			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
 		}
-
-		// Drafts: normal right-click opens the preview editor
+		// State machine: blank card -> create a self-made spell in the editor;
+		// unfinished card (bound, not certified, not complete) -> re-enter the
+		// editor. Certified (complete) and OP-given (complete) cards cast.
 		if (getSpellId(stack) == null) {
 			if (!level.isClientSide && player instanceof ServerPlayer sp) {
 				if (isNonSpell(stack)) GrazeHelper.closeActiveNonSpellForEditor(sp);
@@ -448,12 +480,6 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 			}
 			return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
 		}
-
-		// Finished battle spell cards: check combat permission
-		if (!isNonSpell(stack) && GrazeHelper.forbidSpellCardWithMessage(player))
-			return InteractionResultHolder.fail(stack);
-
-		// Execute spell cast
 		if (!castSpell(stack, player, !player.getAbilities().instabuild, true)) {
 			return InteractionResultHolder.fail(stack);
 		}
@@ -546,7 +572,9 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 			return false;
 		}
 
-// KubeJS omitted
+		if (player instanceof ServerPlayer scriptPlayer && net.neoforged.fml.ModList.get().isLoaded("kubejs")
+				&& !vibe.liteming.gensokyodanmaku.compat.kubejs.spell.SpellScriptHooks.allowCast(
+						scriptPlayer, stack, spellId, singleUse, consume, cooldown)) return false;
 
 		LivingEntity target = GrazeHelper.resolveSpellTarget(player);
 
@@ -627,6 +655,9 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 				ItemStack consumed = stack.copy();
 				consumed.setCount(1);
 				stack.shrink(1);
+				if (ModList.get().isLoaded("kubejs")) {
+					vibe.liteming.gensokyodanmaku.compat.kubejs.spell.SpellScriptHooks.singleUse(sp, consumed, spellId);
+				}
 			}
 		}
 		return true;

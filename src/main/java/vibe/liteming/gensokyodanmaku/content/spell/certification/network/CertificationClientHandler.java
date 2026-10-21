@@ -45,6 +45,10 @@ public final class CertificationClientHandler {
 		return pendingQuote;
 	}
 
+	public static void clearPendingQuote() {
+		pendingQuote = null;
+	}
+
 	public static void acceptState(int entityId, String stateName, int elapsedTicks, int targetTicks,
 								   int healthTotal, int healthLeft, int segmentMaxHealth, int completedHealth,
 								   int[] healthSegments, @Nullable String failReason, boolean mine) {

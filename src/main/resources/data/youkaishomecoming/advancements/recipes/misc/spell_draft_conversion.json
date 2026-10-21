@@ -5,7 +5,7 @@
       "conditions": {
         "items": [
           {
-            "tag": "youkaishomecoming:preset_spell"
+            "tag": "gensokyo_danmaku:preset_spell"
           }
         ]
       },
@@ -13,7 +13,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "youkaishomecoming:spell_draft_spell_reimu"
+        "recipe": "youkaishomecoming:dynamic_spell_upgrade"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -26,15 +26,7 @@
   ],
   "rewards": {
     "recipes": [
-      "youkaishomecoming:spell_draft_spell_reimu",
-      "youkaishomecoming:spell_draft_spell_marisa",
-      "youkaishomecoming:spell_draft_spell_sanae",
-      "youkaishomecoming:spell_draft_spell_mystia",
-      "youkaishomecoming:spell_draft_spell_koishi",
-      "youkaishomecoming:spell_draft_spell_remilia",
-      "youkaishomecoming:spell_draft_spell_yukari_laser",
-      "youkaishomecoming:spell_draft_spell_yukari_butterfly",
-      "youkaishomecoming:spell_draft_spell_clownpiece"
+      "youkaishomecoming:dynamic_spell_upgrade"
     ]
   },
   "sends_telemetry_event": false

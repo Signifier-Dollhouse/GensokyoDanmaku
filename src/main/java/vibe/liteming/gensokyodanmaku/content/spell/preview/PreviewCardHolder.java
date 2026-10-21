@@ -65,27 +65,6 @@ import java.util.function.BiConsumer;
  */
 public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTarget {
 
-	public static class PreviewBulletState {
-		public int currentBounces = 0;
-		public vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior hitBehaviorBlock = vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior.CONTINUE;
-		public vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior hitBehaviorEntity = vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior.CONTINUE;
-		public void applyContinueState(ItemBulletEntity ide, Vec3 pos, Vec3 vel) {
-			ide.setPos(pos);
-			ide.setDeltaMovement(vel);
-		}
-		public void extendLifetimeForHold(ItemBulletEntity ide, int ticks) {}
-		public void enterHoldState(ItemBulletEntity ide, Vec3 pos, Vec3 vel) {
-			ide.setPos(pos);
-			ide.setDeltaMovement(Vec3.ZERO);
-		}
-		public void clearHoldState(ItemBulletEntity ide) {}
-		public void applyBounceState(ItemBulletEntity ide, Vec3 pos, Vec3 vel, int bounces) {
-			currentBounces = bounces;
-			ide.setPos(pos);
-			ide.setDeltaMovement(vel);
-		}
-	}
-	
 	public static class PreviewLaserState {
 		public LaserHitDispositionEffect disposition = LaserHitDispositionEffect.UNRESOLVED;
 		public SpellHitContext.HitType hitType = null;
@@ -118,9 +97,13 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 	private PreviewLaserState getLaserState(ItemLaserEntity laser) {
 		return laserStates.computeIfAbsent(laser, l -> new PreviewLaserState());
 	}
-private static final java.util.Map<Entity, PreviewBulletState> bulletStates = new java.util.WeakHashMap<>();
-	public static PreviewBulletState getBulletState(Entity e) {
-		return bulletStates.computeIfAbsent(e, k -> new PreviewBulletState());
+	private static vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity bulletState(ItemBulletEntity bullet) {
+		return (vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity) bullet;
+	}
+	private static vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior bulletFallback(ItemBulletEntity bullet, boolean block) {
+		var data = DanmakuEntityHelper.get(bullet);
+		return data == null ? vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior.CONTINUE
+				: block ? data.hitBehaviorBlock : data.hitBehaviorEntity;
 	}
 	private final PreviewFeedbackSink feedbackSink = new PreviewFeedbackSink();
 
@@ -235,6 +218,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 		danmaku.setPos(center());
 		danmaku.setItem(type.get(color).asStack());
 		danmaku.setup(4.0f, life, true, true, vec);
+		bulletState(danmaku).setRetargetTarget(targetEntity());
 		return danmaku;
 	}
 
@@ -376,17 +360,24 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 				sp.setOldPosAndRot();
 				++sp.tickCount;
 				sp.tick();
-				if (!sp.isValid()) {
-					// Manually trigger trail actions (terminate() only runs on ServerLevel)
-					DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(e);
-					if (data != null && data.onExpiry != null) {
-						Vec3 pos = e.position();
-						Vec3 old = new Vec3(e.xOld, e.yOld, e.zOld);
-						var callback = ProjectileCallbackContext.point(ProjectileCallbackContext.Kind.EXPIRY,
-								(SimplifiedProjectile) e, pos, e.getDeltaMovement(), old, pos, null, null, null);
-						data.onExpiry.execute(this, callback);
+				// Runtime entities only execute hooks on the server. The editor owns
+				// its local simulation and must execute live trail callbacks itself.
+				if (sp.isValid()) {
+					var data = DanmakuEntityHelper.get(sp);
+					if (data != null && data.onTrail != null && data.onTrail.hasRuntimeContext()
+							&& sp.tickCount % Math.max(1, data.trailInterval) == 0) {
+						Vec3 pos = sp.position();
+						Vec3 old = new Vec3(sp.xOld, sp.yOld, sp.zOld);
+						var callback = ProjectileCallbackContext.point(ProjectileCallbackContext.Kind.TRAIL,
+								sp, pos, sp.getDeltaMovement(), old, pos, null, null, null);
+						data.onTrail.execute(data.onTrail.cachedHolder(), callback);
 					}
-					if (e instanceof ItemLaserEntity laser) {
+				}
+				if (!sp.isValid()) {
+					// ClientLevel never invokes terminate(). Keep natural expiry separate
+					// from explicit discard/expire and run each callback once.
+					if (e instanceof ItemBulletEntity bullet) bulletState(bullet).runPreviewNaturalExpiry();
+					else if (e instanceof ItemLaserEntity laser) {
 						getLaserState(laser).runExpiry(this, laser, createPreviewLaserExpiryContext(
 								laser, laser.position(), laser.getDeltaMovement()));
 					}
@@ -419,6 +410,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 		for (int i = 0, size = localEntities.size(); i < size; i++) {
 			Entity entity = localEntities.get(i);
 			if (!(entity instanceof SimplifiedProjectile projectile) || projectile.tickCount <= 0) continue;
+			if (projectile instanceof ItemBulletEntity bullet && bulletState(bullet).isHolding()) continue;
 			List<PreviewHit> hits = new ArrayList<>(2);
 			// Match the live projectile path: a pass-through projectile must not
 			// spend time searching for a clipped endpoint.  This is especially
@@ -522,6 +514,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 	}
 
 	private boolean shouldProbeBlock(SimplifiedProjectile projectile) {
+		if (projectile instanceof ItemBulletEntity bullet) return !bulletState(bullet).isHolding();
 		return !(projectile instanceof dev.xkmc.fastprojectileapi.entity.BaseProjectile base)
 				|| base.checkBlockHit();
 	}
@@ -677,7 +670,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 				Vec3 resumePos = hit.type() == PreviewTarget.HitType.BLOCK
 						? hitCtx.movementEnd()
 						: ide.position();
-				getBulletState(ide).applyContinueState(ide, resumePos, hitCtx.incomingVelocity());
+				bulletState(ide).applyContinueState(resumePos, hitCtx.incomingVelocity());
 			}
 		}
 			case DISCARD -> projectile.markErased(false);
@@ -699,7 +692,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 				Vec3 resumePos = hitCtx.hitType() == vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext.HitType.BLOCK
 						? hitCtx.movementEnd()
 						: ide.position();
-				getBulletState(ide).applyContinueState(ide, resumePos, hitCtx.incomingVelocity());
+				bulletState(ide).applyContinueState(resumePos, hitCtx.incomingVelocity());
 			}
 		}
 			case EXPIRE -> {
@@ -710,8 +703,8 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 			case HOLD -> {
 				if (projectile instanceof ItemBulletEntity ide && hitCtx.deferredBody() != null) {
 					Vec3 holdPos = hitCtx.hitPosition().add(hitCtx.hitNormal().normalize().scale(0.08));
-					getBulletState(ide).extendLifetimeForHold(ide, hitCtx.holdTicks());
-					getBulletState(ide).enterHoldState(ide, holdPos, hitCtx.incomingVelocity());
+					bulletState(ide).extendLifetimeForHold(hitCtx.holdTicks());
+					bulletState(ide).enterHoldState(holdPos, hitCtx.incomingVelocity());
 					var resume = hitCtx.holdResumeContext();
 					var runtime = resume != null && resume.isUsable()
 							? resume.runtime()
@@ -722,7 +715,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 								new vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction() {
 									@Override
 									public void execute(vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext ctx) {
-										if (ide.isAlive() && !ide.isRemoved()) {
+										if (ide.isValid() && !ide.isRemoved()) {
 											var releaseBody = hitCtx.beginResumeAndTakeBody();
 											if (releaseBody != null) {
 												var resumedCtx = new vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext(
@@ -736,18 +729,18 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 												applyPreviewHitDisposition(hitCtx, afterExpiry);
 											} else {
 												vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior fallback = hitCtx.hitType() == vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext.HitType.BLOCK
-														? getBulletState(ide).hitBehaviorBlock : getBulletState(ide).hitBehaviorEntity;
+														? bulletFallback(ide, true) : bulletFallback(ide, false);
 												switch (fallback) {
 													case CONTINUE -> {
-														getBulletState(ide).applyContinueState(ide, hitCtx.movementEnd(), hitCtx.incomingVelocity());
+														bulletState(ide).applyContinueState(hitCtx.movementEnd(), hitCtx.incomingVelocity());
 													}
 											case EXPIRE -> {
-												getBulletState(ide).clearHoldState(ide);
+												bulletState(ide).clearHoldState();
 												executePreviewExpiry(afterExpiry, hitCtx);
 												projectile.markErased(false);
 													}
 														case DISCARD -> {
-															getBulletState(ide).clearHoldState(ide);
+															bulletState(ide).clearHoldState();
 															projectile.markErased(false);
 														}
 													}
@@ -760,7 +753,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 									}
 						), resumeHolder, hitCtx.callbackContext().orElse(null));
 					} else {
-						getBulletState(ide).clearHoldState(ide);
+						bulletState(ide).clearHoldState();
 						projectile.markErased(false);
 					}
 				}
@@ -770,12 +763,12 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 					var result = vibe.liteming.gensokyodanmaku.content.spell.physics.DanmakuBounceResolver.resolve(
 							hitCtx.hitPosition(), hitCtx.incomingVelocity(), hitCtx.hitNormal(),
 							hitCtx.bounceConfig(),
-							getBulletState(ide).currentBounces, target());
+							bulletState(ide).currentBounces(), target());
 					if (result.erased()) {
-						getBulletState(ide).clearHoldState(ide);
-						switch (getBulletState(ide).hitBehaviorBlock) {
+						bulletState(ide).clearHoldState();
+						switch (bulletFallback(ide, true)) {
 							case CONTINUE -> {
-								getBulletState(ide).applyContinueState(ide, hitCtx.movementEnd(), hitCtx.incomingVelocity());
+								bulletState(ide).applyContinueState(hitCtx.movementEnd(), hitCtx.incomingVelocity());
 								return;
 							}
 							case EXPIRE -> {
@@ -791,7 +784,7 @@ private static final java.util.Map<Entity, PreviewBulletState> bulletStates = ne
 						projectile.markErased(false);
 						return;
 					}
-					getBulletState(ide).applyBounceState(ide, result.newPos(), result.newVel(), result.updatedBounces());
+					bulletState(ide).applyBounceState(result.newPos(), result.newVel(), result.updatedBounces());
 				} else {
 					Vec3 v = hitCtx.incomingVelocity();
 					Vec3 normal = hitCtx.hitNormal();

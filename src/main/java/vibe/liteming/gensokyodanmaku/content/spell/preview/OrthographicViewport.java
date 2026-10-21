@@ -939,11 +939,22 @@ public class OrthographicViewport {
 		double ez = Mth.lerp(partialTick, caster.zOld, caster.getZ());
 		poseStack.pushPose();
 		poseStack.translate(ex, ey, ez);
+        vibe.liteming.gensokyodanmaku.content.spell.spellcircle.SpellCircleWorldRenderer.renderEntityCircle(
+                poseStack, buffer, LightTexture.FULL_BRIGHT, caster, partialTick, previewOrientation);
+        if (!scene.getHolder().getYsmModelOverride().isBlank()) {
+            boolean invisible = caster.isInvisible();
+            caster.setInvisible(false);
+            try {
+                vibe.liteming.gensokyodanmaku.compat.ysm.YSMClientCompat.delegateRender(caster,
+                        Mth.rotLerp(partialTick, caster.yBodyRotO, caster.yBodyRot), partialTick,
+                        poseStack, buffer, LightTexture.FULL_BRIGHT);
+            } finally { caster.setInvisible(invisible); }
+        }
 		poseStack.popPose();
 	}
 
 	@SuppressWarnings("unchecked")
-	private <E extends Entity> void renderEntity(
+	static <E extends Entity> void renderEntity(
 			EntityRenderDispatcher dispatcher, E entity,
 			PoseStack poseStack, MultiBufferSource buffer, float partialTick) {
 		if (entity.tickCount <= 0 && !(entity instanceof ShooterEntity)) return;
@@ -954,6 +965,10 @@ public class OrthographicViewport {
 		double ex = Mth.lerp(partialTick, entity.xOld, entity.getX());
 		double ey = Mth.lerp(partialTick, entity.yOld, entity.getY());
 		double ez = Mth.lerp(partialTick, entity.zOld, entity.getZ());
+		if (entity instanceof dev.xkmc.danmakuapi.content.entity.ItemBulletEntity bullet
+				&& renderer instanceof vibe.liteming.gensokyodanmaku.client.render.danmaku.ItemBulletRenderer<?> bulletRenderer
+				&& vibe.liteming.gensokyodanmaku.client.render.danmaku.BillboardProjectileBatch.render(
+						bullet, bulletRenderer, ex, ey, ez, partialTick, poseStack)) return;
 
 		Vec3 offset = renderer.getRenderOffset(entity, partialTick);
 
@@ -962,7 +977,8 @@ public class OrthographicViewport {
 
 		if (renderer instanceof dev.xkmc.fastprojectileapi.render.ProjectileRenderer<?> pr) {
 			dev.xkmc.fastprojectileapi.render.ProjectileRenderer<SimplifiedProjectile> projRenderer = dev.xkmc.l2serial.util.Wrappers.cast(pr);
-			projRenderer.render((SimplifiedProjectile) entity, partialTick, poseStack);
+			vibe.liteming.gensokyodanmaku.compat.ysm.YsmProjectileRenderBridge.withBuffer(buffer,
+					() -> projRenderer.render((SimplifiedProjectile) entity, partialTick, poseStack));
 		} else {
 			renderer.render(entity, entity.getYRot(), partialTick, poseStack, buffer,
 					LightTexture.FULL_BRIGHT);
@@ -1194,7 +1210,72 @@ public class OrthographicViewport {
 		return new Vec3(rx * dx + ux * dy, ry * dx + uy * dy, rz * dx + uz * dy);
 	}
 
-	private void renderPilotDebug(PoseStack poseStack, VirtualSpellScene scene) {}
+	private void renderPilotDebug(PoseStack poseStack, VirtualSpellScene scene) {
+		if (!scene.isPilotEnabled() || !scene.isPilotDebugOverlay()) return;
+		PilotDebugView dbg = scene.getPilotDebugView();
+		if (dbg == null || !dbg.enabled) return;
+
+		var tesselator = Tesselator.getInstance();
+
+		Matrix4f mat = poseStack.last().pose();
+
+		RenderSystem.setShader(GameRenderer::getPositionColorShader);
+		RenderSystem.enableBlend();
+		RenderSystem.defaultBlendFunc();
+		RenderSystem.lineWidth(2.0f);
+		var builder = tesselator.begin(VertexFormat.Mode.DEBUG_LINES, DefaultVertexFormat.POSITION_COLOR);
+
+		// Threat predicted paths
+		for (var line : dbg.trajectories) {
+			for (int i = 1; i < line.size(); i++) {
+				Vec3 a = line.get(i - 1);
+				Vec3 b = line.get(i);
+				float alpha = 0.35f + 0.5f * (1f - (float) i / line.size());
+				builder.addVertex(mat, (float) a.x, (float) a.y, (float) a.z).setColor(0.3f, 0.9f, 1f, alpha);
+				builder.addVertex(mat, (float) b.x, (float) b.y, (float) b.z).setColor(0.3f, 0.9f, 1f, alpha);
+			}
+		}
+
+		// Self trail
+		var trail = dbg.selfTrail;
+		for (int i = 1; i < trail.size(); i++) {
+			Vec3 a = trail.get(i - 1);
+			Vec3 b = trail.get(i);
+			float alpha = 0.2f + 0.7f * ((float) i / trail.size());
+			builder.addVertex(mat, (float) a.x, (float) a.y, (float) a.z).setColor(1f, 0.9f, 0.2f, alpha);
+			builder.addVertex(mat, (float) b.x, (float) b.y, (float) b.z).setColor(1f, 0.9f, 0.2f, alpha);
+		}
+
+		Vec3 feet = dbg.feet;
+		// Desired velocity (lime), scaled for visibility
+		if (dbg.velocity.lengthSqr() > 1e-8) {
+			Vec3 tip = feet.add(dbg.velocity.normalize().scale(Math.max(0.5, dbg.velocity.length() * 8)));
+			line(builder, mat, feet, tip, 0.4f, 1f, 0.3f, 1f);
+		}
+		// Force arrow (magenta)
+		if (dbg.force.lengthSqr() > 1e-8) {
+			Vec3 tip = feet.add(dbg.force.normalize().scale(Math.min(3.0, 0.5 + dbg.force.length() * 4)));
+			line(builder, mat, feet, tip, 1f, 0.2f, 0.9f, 1f);
+		}
+		// Anchor (blue)
+		if (dbg.anchor.distanceToSqr(feet) > 1e-4) {
+			line(builder, mat, feet, dbg.anchor, 0.3f, 0.5f, 1f, 0.5f);
+		}
+		// Search mode: red ring hint at feet
+		if (dbg.searchMode) {
+			drawDiamond3D(builder, mat, (float) feet.x, (float) feet.y, (float) feet.z, 0.6f, 1f, 0.2f, 0.2f, 0.9f);
+		}
+
+		BufferUploader.drawWithShader(builder.buildOrThrow());
+		RenderSystem.lineWidth(1.0f);
+	}
+
+	private static void line(BufferBuilder builder, Matrix4f mat, Vec3 a, Vec3 b,
+	                         float r, float g, float bl, float al) {
+		builder.addVertex(mat, (float) a.x, (float) a.y, (float) a.z).setColor(r, g, bl, al);
+		builder.addVertex(mat, (float) b.x, (float) b.y, (float) b.z).setColor(r, g, bl, al);
+	}
+
 
 	public Vec3 worldDeltaToOriginOffsetDelta(OriginConfig.OriginMode mode, double rotation,
 			Vec3 worldDelta, Vec3 casterCenter, @Nullable Vec3 targetCenter,

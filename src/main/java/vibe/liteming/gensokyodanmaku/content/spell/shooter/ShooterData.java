@@ -10,8 +10,8 @@ public record ShooterData(
 		boolean targetable
 ) {
 
-	/** Default host circle used by certification and data-driven boss shooters. */
-	public static final ResourceLocation DEFAULT_CIRCLE = GensokyoDanmaku.loc("boss");
+	/** Original satellite-shooter circle; boss hosts select their own circle. */
+	public static final ResourceLocation DEFAULT_CIRCLE = GensokyoDanmaku.loc("test_spell_0");
 
 	public static final ShooterData EMPTY = new ShooterData(20, 4, 100, DEFAULT_CIRCLE, true);
 

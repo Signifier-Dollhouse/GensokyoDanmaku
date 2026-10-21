@@ -50,6 +50,10 @@ neoForge {
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 repositories {
+    maven {
+        url = 'https://maven.latvian.dev/releases'
+        content { includeGroup 'dev.latvian.mods' }
+    }
     mavenLocal()
     flatDir {
         dirs 'libs'
@@ -66,6 +70,9 @@ repositories {
 }
 
 dependencies {
+    // Optional spell scripting integration; never bundled or required at runtime.
+    compileOnly('dev.latvian.mods:kubejs-neoforge:2101.7.2-build.377') { transitive = false }
+    compileOnly('dev.latvian.mods:rhino:2101.2.8-build.91') { transitive = false }
     implementation jarJar(group: 'com.tterrag.registrate', name: 'Registrate', version: "[${registrate_version},)")
     implementation jarJar(group: 'dev.xkmc', name: 'l2core', version: "[${l2core_ver},)")
     implementation jarJar(group: 'dev.xkmc', name: 'l2serial', version: "[${l2serial_ver},)")

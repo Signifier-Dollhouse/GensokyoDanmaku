@@ -1,7 +1,130 @@
 package vibe.liteming.gensokyodanmaku.compat.ysm;
 
-public class YsmSpellHints {
-    public static void apply(Object... args) {}
-    public static void play(Object... args) {}
-    public static void clearRuntime(Object runtime) {}
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.action.TrailCardHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
+import vibe.liteming.gensokyodanmaku.content.spell.preview.PreviewCardHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost;
+import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
+import vibe.liteming.gensokyodanmaku.init.registrate.YHEffects;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/** Server authority and lifetime for spell-authored hints, independent of the caster's renderer. */
+@EventBusSubscriber(modid = GensokyoDanmaku.MODID)
+public final class YsmSpellHints {
+
+	private record Entry(CardHolder source, SpellRuntime runtime, YsmSpellHintState state) {
+		boolean active(LivingEntity caster) {
+			LivingEntity sourceEntity = source.self();
+			return caster.isAlive() && !caster.isRemoved() && sourceEntity.isAlive() && !sourceEntity.isRemoved()
+					&& (!(source instanceof net.minecraft.world.entity.Entity entity) || entity.isAlive() && !entity.isRemoved())
+					&& sourceEntity.level() == caster.level() && !runtime.isFinished()
+					&& (!(source instanceof SpellRuntimeHost host) || host.getSpellRuntime() == runtime)
+					&& (!(source instanceof PlayerHolder holder) || SpellContainer.isActiveItemSpell(holder.player(), holder.spell()))
+					&& (!(source instanceof DanmakuProxyEntity proxy) || !proxy.isGenerationStopped())
+					&& !caster.hasEffect(YHEffects.BEATEN.holder()) && state.active(caster.level().getGameTime());
+		}
+	}
+
+	// Preview runtimes can be reset on the client thread of an integrated server.
+	private static final Map<LivingEntity, Entry> HINTS = new ConcurrentHashMap<>();
+	private static long sequence;
+
+	private YsmSpellHints() { }
+
+	public static CardHolder source(CardHolder holder) {
+		while (holder instanceof TrailCardHolder trail) holder = trail.delegate();
+		return holder;
+	}
+
+	public static LivingEntity caster(CardHolder holder) {
+		holder = source(holder);
+		if (holder instanceof SpellRuntimeHost host) return host.spellCircleDisplayEntity();
+		// A visible shooter is its own animation target, even when its damage owner is a player.
+		if (holder instanceof LivingEntity entity) return entity;
+		if (holder instanceof LivingCardHolder living) return living.shooter();
+		return holder.self();
+	}
+
+	public static void apply(SpellContext ctx, String hint, int duration) {
+		CardHolder source = source(ctx.holder());
+		if (source instanceof PreviewCardHolder preview) {
+			if (hint.isBlank()) preview.clearYsmRenderOverride("animation");
+			else YsmRenderConfig.hint(hint, duration).apply(preview);
+			return;
+		}
+		LivingEntity caster = caster(source);
+		if (!(caster.level() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+		// Retire the old entity-local hint field; model, texture and explicit OYSM clips remain separate.
+		if (caster instanceof YsmRenderOverrideTarget target) target.clearYsmRenderOverride("animation");
+		if (hint.isBlank()) {
+			clear(caster);
+			return;
+		}
+		SpellRuntime runtime = source instanceof SpellRuntimeHost host && host.getSpellRuntime() != null
+				? host.getSpellRuntime() : ctx.runtime();
+		var state = YsmSpellHintState.create(hint, level.getGameTime(), duration, ++sequence);
+		HINTS.put(caster, new Entry(source, runtime, state));
+		sync(caster, state);
+	}
+
+	public static void clearRuntime(SpellRuntime runtime) {
+		var iterator = HINTS.entrySet().iterator();
+		while (iterator.hasNext()) {
+			var entry = iterator.next();
+			if (entry.getValue().runtime() != runtime) continue;
+			iterator.remove();
+			sync(entry.getKey(), new YsmSpellHintState("", 0, ++sequence));
+		}
+	}
+
+	private static void clear(LivingEntity caster) {
+		if (HINTS.remove(caster) != null) sync(caster, new YsmSpellHintState("", 0, ++sequence));
+	}
+
+	private static void sync(LivingEntity caster, YsmSpellHintState state) {
+		var packet = new YsmSpellHintToClient(caster, state);
+		GensokyoDanmaku.HANDLER.toTrackingPlayers(packet, caster);
+		if (caster instanceof ServerPlayer player) GensokyoDanmaku.HANDLER.toClientPlayer(packet, player);
+	}
+
+	@SubscribeEvent
+	public static void tick(ServerTickEvent.Post event) {
+		var iterator = HINTS.entrySet().iterator();
+		while (iterator.hasNext()) {
+			var entry = iterator.next();
+			if (entry.getValue().active(entry.getKey())) continue;
+			iterator.remove();
+			sync(entry.getKey(), new YsmSpellHintState("", 0, ++sequence));
+		}
+	}
+
+	@SubscribeEvent
+	public static void track(PlayerEvent.StartTracking event) {
+		if (!(event.getEntity() instanceof ServerPlayer viewer)
+				|| !(event.getTarget() instanceof LivingEntity caster)) return;
+		Entry entry = HINTS.get(caster);
+		if (entry != null && entry.active(caster))
+			GensokyoDanmaku.HANDLER.toClientPlayer(new YsmSpellHintToClient(caster, entry.state()), viewer);
+	}
+
+	@SubscribeEvent
+	public static void stopped(ServerStoppedEvent event) {
+		HINTS.clear();
+	}
 }

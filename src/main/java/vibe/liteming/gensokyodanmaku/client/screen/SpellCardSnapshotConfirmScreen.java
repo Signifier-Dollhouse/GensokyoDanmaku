@@ -47,7 +47,7 @@ public class SpellCardSnapshotConfirmScreen extends Screen {
 				texture = new DynamicTexture(img);
 				textureLocation = Minecraft.getInstance().getTextureManager().register("spell_card_confirm_preview", texture);
 			} catch (Exception e) {
-				e.printStackTrace();
+				vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku.LOGGER.error("Failed to decode spell card preview", e);
 			}
 		}
 
@@ -61,10 +61,9 @@ public class SpellCardSnapshotConfirmScreen extends Screen {
 		int btnY = topY + cardH - 50;
 
 		addRenderableWidget(Button.builder(Component.translatable("youkaishomecoming.spell.snapshot_confirm.confirm"), b -> {
-			if (texture != null) { texture.close(); texture = null; textureLocation = null; }
 			if (minecraft != null) { minecraft.setScreen(parentScreen); }
 			onConfirm.run();
-		}).bounds(btnX, btnY, 140, 20).build());
+		}).bounds(btnX, btnY, 140, 20).build()).active = textureLocation != null;
 
 		addRenderableWidget(Button.builder(Component.translatable("youkaishomecoming.spell.snapshot_confirm.retake"), b -> {
 			onClose();
@@ -108,12 +107,17 @@ public class SpellCardSnapshotConfirmScreen extends Screen {
 	}
 
 	@Override
-	public void onClose() {
-		if (texture != null) {
-			texture.close();
-			texture = null;
+	public void removed() {
+		if (textureLocation != null) {
+			Minecraft.getInstance().getTextureManager().release(textureLocation);
 			textureLocation = null;
+			texture = null;
 		}
+		super.removed();
+	}
+
+	@Override
+	public void onClose() {
 		if (parentScreen instanceof SpellPreviewScreen previewScreen) {
 			previewScreen.getViewport().setCardFrameGuideActive(true);
 		}

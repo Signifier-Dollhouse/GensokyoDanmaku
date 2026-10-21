@@ -1,26 +1,208 @@
 {
   "parent": "youkaishomecoming:main/spellcard_maker",
   "criteria": {
-    "reimu": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_reimu"] }] }, "trigger": "minecraft:inventory_changed" },
-    "marisa": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_marisa"] }] }, "trigger": "minecraft:inventory_changed" },
-    "sanae": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_sanae"] }] }, "trigger": "minecraft:inventory_changed" },
-    "koishi": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_koishi"] }] }, "trigger": "minecraft:inventory_changed" },
-    "mystia": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_mystia"] }] }, "trigger": "minecraft:inventory_changed" },
-    "remilia": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_remilia"] }] }, "trigger": "minecraft:inventory_changed" },
-    "yukari_laser": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_yukari_laser"] }] }, "trigger": "minecraft:inventory_changed" },
-    "yukari_butterfly": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_yukari_butterfly"] }] }, "trigger": "minecraft:inventory_changed" },
-    "clownpiece": { "conditions": { "items": [{ "items": ["youkaishomecoming:spell_clownpiece"] }] }, "trigger": "minecraft:inventory_changed" }
+    "reimu": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:hakurei_reimu"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "marisa": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:kirisame_marisa"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "sanae": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:kochiya_sanae"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "koishi": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:koishi_komeiji"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "mystia": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:mystia_lorelei"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "remilia": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:remilia_scarlet"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "yukari_laser": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:yukari_yakumo"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "yukari_butterfly": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:yukari_yakumo"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    },
+    "clownpiece": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "spell_id": "touhou_little_maid:clownpiece"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
   },
   "display": {
     "announce_to_chat": true,
-    "description": { "translate": "advancements.youkaishomecoming.advancements.main.spellcard_collection.description" },
+    "description": {
+      "translate": "advancements.youkaishomecoming.advancements.main.spellcard_collection.description"
+    },
     "frame": "challenge",
     "hidden": true,
-    "icon": { "item": "youkaishomecoming:ex_spell_aura" },
+    "icon": {
+      "item": "gensokyo_danmaku:ex_spell_aura"
+    },
     "show_toast": true,
-    "title": { "translate": "advancements.youkaishomecoming.advancements.main.spellcard_collection.title" }
+    "title": {
+      "translate": "advancements.youkaishomecoming.advancements.main.spellcard_collection.title"
+    }
   },
-  "requirements": [["reimu"], ["marisa"], ["sanae"], ["koishi"], ["mystia"], ["remilia"], ["yukari_laser"], ["yukari_butterfly"], ["clownpiece"]],
-  "rewards": { "loot": ["youkaishomecoming:ex_spell_aura_reward"] },
+  "requirements": [
+    [
+      "reimu"
+    ],
+    [
+      "marisa"
+    ],
+    [
+      "sanae"
+    ],
+    [
+      "koishi"
+    ],
+    [
+      "mystia"
+    ],
+    [
+      "remilia"
+    ],
+    [
+      "yukari_laser"
+    ],
+    [
+      "yukari_butterfly"
+    ],
+    [
+      "clownpiece"
+    ]
+  ],
+  "rewards": {
+    "loot": [
+      "gensokyo_danmaku:ex_spell_aura_reward"
+    ]
+  },
   "sends_telemetry_event": true
 }

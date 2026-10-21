@@ -131,6 +131,7 @@ public abstract class GDRenderStates extends RenderType {
 	}
 
 	public static int fading(DisplayType display, int col, ProjectileRenderer<?> renderer, SimplifiedProjectile entity) {
+		if (renderer instanceof ItemBulletRenderer<?> bulletRenderer) col = bulletRenderer.renderTint(entity, col);
 		double fade = Math.clamp(renderer.fading(entity), 0, 1);
 		return ((int) ((col >>> 24) * fade) << 24) | (col & 0xffffff);
 	}

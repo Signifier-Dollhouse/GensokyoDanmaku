@@ -65,7 +65,7 @@ public static class ProjectileData{public Hook onHitBlock,onHitEntity;public Hit
 PREFIX+"content/entity/danmaku/RuntimeDanmakuSupport.java": """package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 public class RuntimeDanmakuSupport{public static int expiry,hits;
 public static void runExpiry(Object a,Object b,Object c){expiry++;}public static void runNaturalExpiry(Object a){expiry++;}
-public static void runTrail(Object a){}public static void hurtTarget(Object a,Object b){hits++;}}""",
+public static void runTrailBeforeMove(Object a){}public static void hurtTarget(Object a,Object b){hits++;}}""",
 PREFIX+"content/entity/danmaku/LaserProjectionToClient.java": """package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 public class LaserProjectionToClient{public static void send(Object h,Object l){}}""",
 PREFIX+"content/capability/GrazeCapability.java": """package vibe.liteming.gensokyodanmaku.content.capability;
@@ -103,6 +103,24 @@ var client=new CheckLaser();client.applyWallProjection(4);check(client.effective
 System.out.println("PASS: wall fallback clips instead of erasing; explicit discard/continue; expiry once; projection changes/clear");
 }}""",
 }
+
+SOURCES.update({
+ PREFIX+"content/entity/danmaku/ProjectileModel.java": "package vibe.liteming.gensokyodanmaku.content.entity.danmaku;public class ProjectileModel{}",
+ "net/minecraft/nbt/CompoundTag.java": "package net.minecraft.nbt;public class CompoundTag{}",
+ PREFIX+"content/spell/definition/NumberProvider.java": "package vibe.liteming.gensokyodanmaku.content.spell.definition;public interface NumberProvider{}",
+ PREFIX+"content/entity/danmaku/ProjectileVisualScale.java": """package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+public class ProjectileVisualScale {
+ private float value=1;
+ public void configure(float v,vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider f){value=v;}
+ public float current(){return value;}public boolean update(int tick,Object random){return false;}
+}""",
+})
+SOURCES['net/minecraft/world/entity/Entity.java'] = SOURCES['net/minecraft/world/entity/Entity.java'].replace(
+    'public class Entity{', 'public class Entity{protected Object random=new Object();')
+SOURCES['dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java'] = SOURCES[
+    'dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java'].replace(
+    'public boolean valid=true;', 'public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag){}public boolean valid=true;')
+
 
 def main():
     repo=Path(__file__).resolve().parents[1]

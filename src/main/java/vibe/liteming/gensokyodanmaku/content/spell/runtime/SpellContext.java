@@ -2,7 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.spell.runtime;
 
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
 import vibe.liteming.gensokyodanmaku.content.spell.difficulty.DifficultyModifiers;
-import dev.xkmc.danmakuapi.content.spell.item.PlayerHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerHolder;
 import vibe.liteming.gensokyodanmaku.content.spell.item.RuntimeItemSpell;
 import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellCapabilityPolicies;
 import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellCapability;

@@ -79,11 +79,18 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	}
 
 	public void stop() {
+		stop(true);
+	}
+
+	/** Stop emission while optionally allowing already emitted projectiles to finish. */
+	public void stop(boolean eraseProjectiles) {
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(runtime);
+		clearTemporarySpellCircle();
 		active = false;
 		if (runtime != null) {
 			runtime = null;
 		}
-		danmakuHolder.cleanup(host);
+		if (eraseProjectiles) danmakuHolder.cleanup(host);
 		closeCombatSession();
 	}
 
@@ -93,6 +100,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public void switchSpellDefinition(SpellDefinition definition, boolean clearScreen) {
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this.runtime);
 		if (clearScreen) eraseDanmaku(null);
 		clearTemporarySpellCircle();
 		this.definition = definition;
@@ -103,6 +111,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public void switchSpellRuntime(SpellRuntime runtime, boolean clearScreen) {
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this.runtime);
 		if (clearScreen) eraseDanmaku(null);
 		clearTemporarySpellCircle();
 		this.definition = runtime.getDefinition();
@@ -143,6 +152,10 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 			GrazeCapability.HOLDER.get(previousTarget).stopSession(
 					host.getUUID(), StgCombatEvent.SessionEndReason.CLEARED);
 		}
+	}
+
+	public int eraseDanmakuInRadius(Vec3 center, double radius, @Nullable Player player) {
+		return danmakuHolder.eraseDanmakuInRadius(host, center, radius, player);
 	}
 
 	public boolean isActive() {

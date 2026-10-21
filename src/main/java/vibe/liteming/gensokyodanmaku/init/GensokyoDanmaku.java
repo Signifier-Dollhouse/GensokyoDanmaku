@@ -46,6 +46,9 @@ public class GensokyoDanmaku {
         modEventBus.addListener(this::setup);
         // Note: L2Registrate constructor automatically registers event listeners to modEventBus via ModContainerHack.
         // Calling REGISTRATE.registerEventListeners(reg) here duplicates the listeners and causes duplicate key crashes.
+        var recipes = net.neoforged.neoforge.registries.DeferredRegister.create(net.minecraft.core.registries.Registries.RECIPE_SERIALIZER, MODID);
+        recipes.register("spell_draft", () -> vibe.liteming.gensokyodanmaku.content.spell.item.SpellDraftRecipe.Serializer.INSTANCE);
+        recipes.register(modEventBus);
         GDMItems.register();
         vibe.liteming.gensokyodanmaku.init.registrate.GDMBullets.register();
         GDMEntities.register();

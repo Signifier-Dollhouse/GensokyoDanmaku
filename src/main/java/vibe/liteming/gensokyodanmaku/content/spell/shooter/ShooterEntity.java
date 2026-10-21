@@ -80,6 +80,8 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 	private boolean hasInheritedDamage;
 	/** Runtime-only link to the non-spell's shared spawn budget and virtual output. */
 	@Nullable
+	private vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity nonSpellHost;
+	@Nullable
 	@SerialField
 	public DanmakuMover mover = null;
 
@@ -264,12 +266,11 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 
 	public void inheritDamageFrom(CardHolder holder) {
 		hasInheritedDamage = true;
-		float dmg = holder instanceof LivingCardHolder lch ? lch.getDamage() : 4.0f;
-		for (DanmakuItems.Bullet type : DanmakuItems.Bullet.values()) {
-			inheritedBulletDamage[type.ordinal()] = dmg;
+				for (DanmakuItems.Bullet type : DanmakuItems.Bullet.values()) {
+			inheritedBulletDamage[type.ordinal()] = holder instanceof LivingCardHolder living ? living.getDamage(type) : type.damage();
 		}
 		for (DanmakuItems.Laser type : DanmakuItems.Laser.values()) {
-			inheritedLaserDamage[type.ordinal()] = dmg;
+			inheritedLaserDamage[type.ordinal()] = holder instanceof LivingCardHolder living ? living.getDamage(type) : type.damage();
 		}
 	}
 
@@ -277,6 +278,7 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 	public ShooterEntity prepareShooter(ShooterData data, SpellCard spell) {
 		ShooterEntity child = new ShooterEntity(vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.SHOOTER.get(), level());
 		child.setup(this, target, data, spell);
+		child.nonSpellHost = nonSpellHost;
 		return child;
 	}
 
@@ -286,7 +288,8 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 			danmaku.markErased(false);
 			return;
 		}
-		LivingCardHolder.super.shoot(danmaku);
+		if (nonSpellHost != null) nonSpellHost.shoot(danmaku);
+		else LivingCardHolder.super.shoot(danmaku);
 		if (!deathDanmakuCleanupDone && !danmaku.isRemoved() && danmaku.isValid()) {
 			emittedDanmaku.add(danmaku);
 		}
@@ -320,6 +323,8 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 	}
 
 	private <T extends SimplifiedProjectile> T ignoreSelf(T projectile) {
+        if (projectile instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity bullet) bullet.ignoreEmitter(this);
+        if (projectile instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity laser) laser.ignoreEmitter(this);
 		return projectile;
 	}
 
@@ -328,6 +333,14 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 		return target;
 	}
 
+    @Override public float getDamage(DanmakuBullet type) {
+        return hasInheritedDamage && type instanceof DanmakuItems.Bullet bullet
+                ? inheritedBulletDamage[bullet.ordinal()] : getDamage();
+    }
+    @Override public float getDamage(DanmakuLaser type) {
+        return hasInheritedDamage && type instanceof DanmakuItems.Laser laser
+                ? inheritedLaserDamage[laser.ordinal()] : getDamage();
+    }
 	@Override
 	public float getDamage() {
 		float d = data.damage();
@@ -508,5 +521,7 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 	}
 
 
-	public void bindNonSpellHost(Object host) {}
+	public void bindNonSpellHost(vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity host) {
+		nonSpellHost = host;
+	}
 }

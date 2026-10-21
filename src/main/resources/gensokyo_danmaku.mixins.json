@@ -6,6 +6,8 @@
   "client": [
     "client.BeatenLivingRendererMixin",
     "client.ClientDanmakuCacheMixin",
+    "client.ClientDanmakuRenderMixin",
+    "client.ProjectileTypeAccessor",
     "client.LaserItemRenderMixin",
     "client.DanmakuFadingMixin",
     "client.GrazeCapabilitySyncMixin"
@@ -17,6 +19,7 @@
     "DanmakuApiBulletHitMixin",
     "DanmakuApiGrazeHelperMixin",
     "DanmakuApiLaserHitMixin",
-    "CurtainFakeConnectionMixin"
+    "CurtainFakeConnectionMixin",
+    "ItemSpellCacheAccessor"
   ]
 }

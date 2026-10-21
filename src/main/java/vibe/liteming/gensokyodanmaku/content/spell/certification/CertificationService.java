@@ -51,10 +51,7 @@ public final class CertificationService {
 	// ------------------------------------------------------------ quote
 
 	public static CertificationQuote quote(ServerPlayer player, SpellDefinition definition) {
-		boolean isOpOrCreative = player.isCreative() || player.hasPermissions(2);
-		SpellDraftBudget draft = draftBudget(player, definition);
-		boolean opTest = isOpOrCreative && draft == null;
-		return quote(player, definition, opTest);
+		return quote(player, definition, false);
 	}
 
 	/** OP-only /yhdev quote: keeps certification limits but permits operator actions. */
@@ -126,7 +123,7 @@ public final class CertificationService {
 					&& !vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.isComplete(stack)
 					&& !CertifiedSpellValidator.isCertified(stack)) {
 				ResourceLocation bound = vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getSpellId(stack);
-				if (bound == null || (definition.id != null && definition.id.equals(bound))) {
+				if (bound != null && definition.id != null && definition.id.equals(bound)) {
 					return vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getDraftBudget(stack);
 				}
 			}
@@ -142,7 +139,7 @@ public final class CertificationService {
 					&& !vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.isComplete(stack)
 					&& !CertifiedSpellValidator.isCertified(stack)) {
 				ResourceLocation bound = vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getSpellId(stack);
-				if (bound == null || (definition.id != null && definition.id.equals(bound))) {
+				if (bound != null && definition.id != null && definition.id.equals(bound)) {
 					return vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getRank(stack);
 				}
 			}
@@ -167,15 +164,15 @@ public final class CertificationService {
 	}
 
 	public static ItemStack findUnfinishedDraft(ServerPlayer player, @Nullable ResourceLocation definitionId) {
+		if (definitionId == null) return ItemStack.EMPTY;
 		for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
 			ItemStack stack = player.getInventory().getItem(slot);
 			if (stack.getItem() instanceof vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem
+					&& definitionId.equals(
+					vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getSpellId(stack))
 					&& !vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.isComplete(stack)
 					&& !vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellValidator.isCertified(stack)) {
-				ResourceLocation bound = vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getSpellId(stack);
-				if (bound == null || (definitionId != null && definitionId.equals(bound))) {
-					return stack;
-				}
+				return stack;
 			}
 		}
 		return ItemStack.EMPTY;
@@ -208,24 +205,18 @@ public final class CertificationService {
 			LOGGER.info("[YH] start rejected: player already has an active trial");
 			return false;
 		}
-		boolean isOpOrCreative = player.isCreative() || player.hasPermissions(2);
-		boolean requireDraft = !quote.operatorTest() && !isOpOrCreative;
-		if (requireDraft && !hasUnfinishedDraft(player, quote.healthPlan().rootDefinition().id)) {
+		if (!hasUnfinishedDraft(player, quote.healthPlan().rootDefinition().id)) {
 			LOGGER.info("[YH] start rejected: matching unfinished draft is no longer present");
 			return false;
 		}
-		PaymentReceipt receipt = null;
-		if (quote.startCostUnits() > 0 && !isOpOrCreative) {
-			PaymentResult payment = SpellPaymentRouter.pay(player, quote.startCostUnits(),
-					SpellCostContext.CERTIFICATION_START);
-			if (!payment.success()) {
-				LOGGER.info("[YH] start rejected: payment failed: {}", payment);
-				return false;
-			}
-			receipt = payment.receipt();
+		PaymentResult payment = SpellPaymentRouter.pay(player, quote.startCostUnits(),
+				SpellCostContext.CERTIFICATION_START);
+		if (!payment.success()) {
+			LOGGER.info("[YH] start rejected: payment failed: {}", payment);
+			return false;
 		}
-		boolean started = spawnTrial(player, quote, receipt, quote.spellHp(),
-				quote.healthPlan().rootDefinition().itemForm.cardType() == SpellCardType.TIMEOUT_SPELL, requireDraft);
+		boolean started = spawnTrial(player, quote, payment.receipt(), quote.spellHp(),
+				quote.healthPlan().rootDefinition().itemForm.cardType() == SpellCardType.TIMEOUT_SPELL, true);
 		LOGGER.info("[YH] start result: started={} cost={} hash={}",
 				started, quote.startCostUnits(), quote.definitionHash().substring(0, Math.min(8, quote.definitionHash().length())));
 		return started;
@@ -375,16 +366,14 @@ public final class CertificationService {
 		for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
 			ItemStack stack = player.getInventory().getItem(slot);
 			if (stack.getItem() instanceof vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem
+					&& definitionId != null && definitionId.equals(
+					vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getSpellId(stack))
 					&& !vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.isComplete(stack)
-					&& !vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellValidator.isCertified(stack)) {
-				ResourceLocation bound = vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getSpellId(stack);
-				if (bound == null || (definitionId != null && definitionId.equals(bound))) {
-					if (expectedBudget == null || expectedBudget.equals(vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getDraftBudget(stack))) {
-						ItemStack copy = stack.copy();
-						stack.shrink(1);
-						return copy;
-					}
-				}
+					&& !vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellValidator.isCertified(stack)
+					&& expectedBudget.equals(vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem.getDraftBudget(stack))) {
+				ItemStack copy = stack.copy();
+				stack.shrink(1);
+				return copy;
 			}
 		}
 		return null;

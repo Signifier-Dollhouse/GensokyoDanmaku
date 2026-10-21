@@ -6,7 +6,7 @@
         "items": [
           {
             "items": [
-              "youkaishomecoming:dynamic_spell"
+              "gensokyo_danmaku:dynamic_spell"
             ],
             "nbt": "{yh_spell_rank:\"greater_faith\"}"
           }
@@ -19,7 +19,7 @@
         "items": [
           {
             "items": [
-              "youkaishomecoming:dynamic_spell"
+              "gensokyo_danmaku:dynamic_spell"
             ],
             "nbt": "{yh_spell_rank:\"lesser_propriety\"}"
           }
@@ -32,7 +32,7 @@
         "items": [
           {
             "items": [
-              "youkaishomecoming:dynamic_spell"
+              "gensokyo_danmaku:dynamic_spell"
             ],
             "nbt": "{yh_spell_rank:\"greater_propriety\"}"
           }
@@ -45,7 +45,7 @@
         "items": [
           {
             "items": [
-              "youkaishomecoming:dynamic_spell"
+              "gensokyo_danmaku:dynamic_spell"
             ],
             "nbt": "{yh_spell_rank:\"lesser_benevolence\"}"
           }
@@ -58,7 +58,7 @@
         "items": [
           {
             "items": [
-              "youkaishomecoming:dynamic_spell"
+              "gensokyo_danmaku:dynamic_spell"
             ],
             "nbt": "{yh_spell_rank:\"greater_benevolence\"}"
           }
@@ -71,7 +71,7 @@
         "items": [
           {
             "items": [
-              "youkaishomecoming:dynamic_spell"
+              "gensokyo_danmaku:dynamic_spell"
             ],
             "nbt": "{yh_spell_rank:\"lesser_virtue\"}"
           }
@@ -84,7 +84,7 @@
         "items": [
           {
             "items": [
-              "youkaishomecoming:dynamic_spell"
+              "gensokyo_danmaku:dynamic_spell"
             ],
             "nbt": "{yh_spell_rank:\"greater_virtue\"}"
           }
@@ -101,7 +101,7 @@
     "frame": "goal",
     "hidden": false,
     "icon": {
-      "item": "youkaishomecoming:timeout_spell_aura"
+      "item": "gensokyo_danmaku:timeout_spell_aura"
     },
     "show_toast": true,
     "title": {
@@ -121,7 +121,7 @@
   ],
   "rewards": {
     "loot": [
-      "youkaishomecoming:timeout_spell_aura_reward"
+      "gensokyo_danmaku:timeout_spell_aura_reward"
     ]
   },
   "sends_telemetry_event": true

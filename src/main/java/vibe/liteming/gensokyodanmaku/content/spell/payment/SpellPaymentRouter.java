@@ -44,8 +44,10 @@ public final class SpellPaymentRouter {
 
 	public static PaymentResult pay(ServerPlayer player, long costUnits, SpellCostContext context) {
 		SpellPaymentProvider provider = defaultProvider(context);
-		PaymentQuote quote = provider.quote(player, costUnits, context);
-		return provider.tryPay(player, quote);
+		if (ModList.get().isLoaded("kubejs")) {
+			return vibe.liteming.gensokyodanmaku.compat.kubejs.spell.SpellScriptHooks.pay(player, costUnits, context, provider);
+		}
+		return provider.tryPay(player, provider.quote(player, costUnits, context));
 	}
 
 	public static PaymentQuote quote(ServerPlayer player, long costUnits, SpellCostContext context) {

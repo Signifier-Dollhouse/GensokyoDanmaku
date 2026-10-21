@@ -61,13 +61,14 @@ public interface LivingCardHolder extends CardHolder {
 
 	@Override
 	default ItemBulletEntity prepareDanmaku(int life, Vec3 vec, DanmakuBullet type, DyeColor color) {
-		ItemBulletEntity danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity(
+		var danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.RUNTIME_DANMAKU.get(), shooter(), self().level());
 		danmaku.setPos(center());
 		danmaku.setItem(type.get(color).asStack());
 		// Runtime callbacks need both collision probes.  The runtime entity applies
 		// the legacy pass-through default when no block hook is configured.
-		danmaku.setup(getDamage(), life, false, false, vec);
+		danmaku.setup(getDamage(type), life, false, false, vec);
+		danmaku.setRetargetTarget(targetEntity());
 		return danmaku;
 	}
 
@@ -76,7 +77,7 @@ public interface LivingCardHolder extends CardHolder {
 		ItemLaserEntity danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.RUNTIME_LASER.get(), shooter(), self().level());
 		danmaku.setItem(type.get(color).asStack());
-		danmaku.setup(getDamage(), life, len, false, vec);
+		danmaku.setup(getDamage(type), life, len, false, vec);
 		// Laser geometry/rendering starts half an entity-height above its position.
 		danmaku.setPos(pos.subtract(0, danmaku.getBbHeight() / 2.0, 0));
 		danmaku.setupLength = type.setupLength();
@@ -92,6 +93,9 @@ public interface LivingCardHolder extends CardHolder {
 	default DamageSource getDanmakuDamageSource(IDanmakuEntity danmaku) {
 		return DanmakuDamageTypes.danmaku(danmaku);
 	}
+
+	default float getDamage(DanmakuBullet type) { return getDamage(); }
+	default float getDamage(DanmakuLaser type) { return getDamage(); }
 
 	default float getDamage() {
 		return 4.0f;

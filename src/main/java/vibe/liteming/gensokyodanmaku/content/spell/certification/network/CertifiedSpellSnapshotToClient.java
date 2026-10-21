@@ -8,7 +8,7 @@ public record CertifiedSpellSnapshotToClient(String definitionHash, byte[] pngBy
 	@Override
 	public void handle(Player player) {
 		if (pngBytes != null && pngBytes.length > 0 && definitionHash != null) {
-			SpellCardTextureCache.saveLocalSnapshot(definitionHash, pngBytes);
+			SpellCardTextureCache.onSnapshotReceived(definitionHash, pngBytes);
 		}
 	}
 }

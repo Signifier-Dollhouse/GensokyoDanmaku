@@ -210,6 +210,8 @@ public final class SpellEditorLocalization {
 			return bulletId;
 		}
 		String id = bulletId.toLowerCase(Locale.ROOT);
+		String shapeKey = "youkaishomecoming.spell_editor.bullet." + id;
+		if (I18n.exists(shapeKey)) return I18n.get(shapeKey);
 		if (!isChinese()) {
 			return id;
 		}

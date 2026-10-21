@@ -22,15 +22,17 @@ public record LaserProjectionToClient(int[] ids, double[] wallDistances)
 					&& laser.isValid()) changed.add(laser);
 		}
 		if (changed.isEmpty()) return;
-		int[] ids = new int[changed.size()];
-		double[] distances = new double[changed.size()];
-		for (int i = 0; i < changed.size(); i++) {
-			ids[i] = changed.get(i).getId();
-			distances[i] = changed.get(i).wallDistance();
-		}
-		var packet = new LaserProjectionToClient(ids, distances);
-		for (var player : level.getChunkSource().chunkMap.getPlayers(new ChunkPos(host.blockPosition()), false)) {
-			GensokyoDanmaku.HANDLER.toClientPlayer(packet, player);
+		var viewers = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(host.blockPosition()), false);
+		for (int start = 0; start < changed.size(); start += DanmakuNetwork.MAX_PER_PACKET) {
+			int size = Math.min(DanmakuNetwork.MAX_PER_PACKET, changed.size() - start);
+			int[] ids = new int[size];
+			double[] distances = new double[size];
+			for (int i = 0; i < size; i++) {
+				ids[i] = changed.get(start + i).getId();
+				distances[i] = changed.get(start + i).wallDistance();
+			}
+			var packet = new LaserProjectionToClient(ids, distances);
+			for (var player : viewers) GensokyoDanmaku.HANDLER.toClientPlayer(packet, player);
 		}
 	}
 

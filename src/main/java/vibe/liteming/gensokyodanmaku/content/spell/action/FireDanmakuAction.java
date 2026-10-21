@@ -211,14 +211,18 @@ public record FireDanmakuAction(
 		DanmakuBullet resolvedBullet = bulletType.get(ctx);
 		DanmakuColor resolvedColor = color.get(ctx);
 		var danmaku = holder.prepareDanmaku(life, dir, resolvedBullet, resolvedColor.toDyeColor());
-		// colorAnimation handled
 		double resolvedSize = size.get(ctx);
 		NumberProvider scaleFunction = size instanceof NumberProviders.Constant ? null : size;
 		DanmakuEntityHelper.getOrCreate(danmaku).visualScale = (float) resolvedSize;
+		if (danmaku instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity runtimeBullet) {
+			runtimeBullet.configureVisualScale((float) resolvedSize, scaleFunction);
+			runtimeBullet.setTint(resolvedColor.argb());
+			colorAnimation.ifPresent(animation -> runtimeBullet.configureColorAnimation(animation.resolve(ctx, spawnIndex)));
+			ysmProjectile.ifPresent(runtimeBullet.ysmProjectile()::configure);
+		}
 		// YSM is an optional presentation override for every danmaku class. The
 		// selected YH bullet remains the fallback when the model is unavailable,
 		// regardless of whether the bullet is the Cross/"custom" class.
-		// ysmProjectile handled
 		DanmakuEntityHelper.getOrCreate(danmaku).color = resolvedColor;
 		danmaku.setPos(originPos);
 		// Apply per-action damage type override

@@ -105,7 +105,7 @@ public class SpellCircleWorldRenderer {
 
 	private static final ResourceLocation SPELL_TEXTURE = GensokyoDanmaku.loc("textures/entities/spell_circle.png");
 
-	private static <T extends Entity> void renderEntityCircle(
+	public static <T extends Entity> void renderEntityCircle(
 			PoseStack pose, MultiBufferSource buffer, int light, T entity,
 			float pTick, org.joml.Quaternionf front) {
 		ResourceLocation rl = null;

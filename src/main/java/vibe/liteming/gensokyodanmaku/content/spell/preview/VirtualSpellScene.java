@@ -95,8 +95,7 @@ public class VirtualSpellScene {
 	}
 
 	public void releaseYsmPreview() {
-		
-		
+		vibe.liteming.gensokyodanmaku.compat.ysm.YSMClientCompat.forget(holder.getFakeCaster());
 	}
 
 	public void tick() {

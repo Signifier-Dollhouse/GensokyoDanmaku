@@ -1,8 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 
-import dev.xkmc.danmakuapi.content.virtual.DanmakuManager;
-import dev.xkmc.danmakuapi.content.virtual.EraseDanmakuToClient;
-import dev.xkmc.danmakuapi.init.DanmakuAPI;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
+import it.unimi.dsi.fastutil.ints.IntArrayList;
 import net.minecraft.world.level.ChunkPos;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
 import net.minecraft.server.level.ServerLevel;
@@ -18,6 +17,9 @@ public class VirtualDanmakuHolder {
 	private ArrayList<SimplifiedProjectile> temp;
 	private final ArrayList<SimplifiedProjectile> toBeSent = new ArrayList<>();
 	private boolean removeDanmaku = false;
+	private boolean ticking;
+	private final IntArrayList erased = new IntArrayList();
+	private final IntArrayList killed = new IntArrayList();
 
 	public boolean shoot(Entity danmaku) {
 		if (danmaku instanceof SimplifiedProjectile proj) {
@@ -54,58 +56,79 @@ public class VirtualDanmakuHolder {
 	public void tickDanmaku(LivingEntity trackingHost, LivingEntity preheatEntity) {
 		if (!(trackingHost.level() instanceof ServerLevel)) return;
 		removeDanmaku = false;
-		// Spawn must reach the client before any collision can erase this batch.
-		flushSpawns(trackingHost);
-		temp = new ArrayList<>();
-		// Hit callbacks may clear/remove projectiles (miss, Bomb or defeat).
-		// An iterator would fail before its body could observe removeDanmaku.
-		for (int i = 0; !removeDanmaku && i < allDanmakus.size();) {
-			var danmaku = allDanmakus.get(i);
-			// Virtual projectiles bypass ServerLevel's entity tick wrapper. Match
-			// ClientDanmakuCache: movers, lifetime and laser phases use this age.
-			danmaku.setOldPosAndRot();
-			++danmaku.tickCount;
-			danmaku.tick();
-			if (i < allDanmakus.size() && allDanmakus.get(i) == danmaku) i++;
-		}
-		if (!removeDanmaku) {
-			LaserProjectionToClient.send(trackingHost, allDanmakus);
-			int w = 0;
-			for (int i = 0; i < allDanmakus.size(); i++) {
+		ticking = true;
+		try {
+			// Spawn must reach the client before any collision can erase this batch.
+			flushSpawns(trackingHost);
+			temp = new ArrayList<>();
+			// Hit callbacks may clear/remove projectiles (miss, Bomb or defeat).
+			// An iterator would fail before its body could observe removeDanmaku.
+			for (int i = 0; !removeDanmaku && i < allDanmakus.size();) {
 				var danmaku = allDanmakus.get(i);
-				if (danmaku.isValid()) {
-					if (w != i) allDanmakus.set(w, danmaku);
-					w++;
-				} else {
-					danmaku.poof();
-					sendErasure(trackingHost, danmaku, false);
-				}
+				// Virtual projectiles bypass ServerLevel's entity tick wrapper. Match
+				// ClientDanmakuCache: movers, lifetime and laser phases use this age.
+				danmaku.setOldPosAndRot();
+				++danmaku.tickCount;
+				danmaku.tick();
+				if (i < allDanmakus.size() && allDanmakus.get(i) == danmaku) i++;
 			}
-			while (allDanmakus.size() > w) allDanmakus.remove(allDanmakus.size() - 1);
+			if (!removeDanmaku) {
+				LaserProjectionToClient.send(trackingHost, allDanmakus);
+				int w = 0;
+				for (int i = 0; i < allDanmakus.size(); i++) {
+					var danmaku = allDanmakus.get(i);
+					if (danmaku.isValid()) {
+						if (w != i) allDanmakus.set(w, danmaku);
+						w++;
+					} else {
+						danmaku.poof();
+						sendErasure(trackingHost, danmaku, false);
+					}
+				}
+				while (allDanmakus.size() > w) allDanmakus.remove(allDanmakus.size() - 1);
+			}
+			if (temp != null) {
+				allDanmakus.addAll(temp);
+				temp = null;
+			}
+			flushSpawns(trackingHost);
+			DanmakuMotionToClient.send(trackingHost, allDanmakus);
+		} finally {
+			ticking = false;
+			flushErases(trackingHost);
 		}
-		if (temp != null) {
-			allDanmakus.addAll(temp);
-			temp = null;
-		}
-		flushSpawns(trackingHost);
 	}
 
 	private void flushSpawns(LivingEntity host) {
 		if (toBeSent.isEmpty()) return;
 		// A callback may generate and immediately erase a projectile in the same tick.
 		toBeSent.removeIf(p -> !p.isValid());
-		DanmakuManager.send(host, toBeSent);
+		DanmakuNetwork.send(host, toBeSent);
 		toBeSent.clear();
 	}
 
-	private static void sendErasure(LivingEntity host, SimplifiedProjectile projectile, boolean kill) {
+	private void sendErasure(LivingEntity host, SimplifiedProjectile projectile, boolean kill) {
 		// Also invalidate the server object: the projectile currently executing a
 		// hit callback must not run its trail after a Bomb clears the holder.
 		projectile.markErased(kill);
+		var ids = kill ? killed : erased;
+		ids.add(projectile.getId());
+		if (ids.size() >= DanmakuNetwork.MAX_PER_PACKET) flushErases(host);
+	}
+
+	private void flushErases(LivingEntity host) {
 		if (!(host.level() instanceof ServerLevel level)) return;
-		// Match the spawn audience, which is chunk viewers rather than host trackers.
-		for (var player : level.getChunkSource().chunkMap.getPlayers(new ChunkPos(host.blockPosition()), false)) {
-			DanmakuAPI.HANDLER.toClientPlayer(EraseDanmakuToClient.of(projectile, kill), player);
+		if (erased.isEmpty() && killed.isEmpty()) return;
+		var viewers = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(host.blockPosition()), false);
+		if (!erased.isEmpty()) {
+			var packet = new BatchEraseDanmakuToClient(erased.toIntArray(), false);
+			for (var player : viewers) GensokyoDanmaku.HANDLER.toClientPlayer(packet, player);
+			erased.clear();
+		}
+		if (!killed.isEmpty()) {
+			var packet = new BatchEraseDanmakuToClient(killed.toIntArray(), true);
+			for (var player : viewers) GensokyoDanmaku.HANDLER.toClientPlayer(packet, player);
+			killed.clear();
 		}
 	}
 
@@ -120,6 +143,7 @@ public class VirtualDanmakuHolder {
 		}
 		toBeSent.clear();
 		removeDanmaku = true;
+		flushErases(trackingHost);
 	}
 
 	public void cleanup(LivingEntity trackingHost) {
@@ -133,6 +157,7 @@ public class VirtualDanmakuHolder {
 		}
 		toBeSent.clear();
 		removeDanmaku = true;
+		flushErases(trackingHost);
 	}
 
 	public boolean isEmpty() {
@@ -155,6 +180,7 @@ public class VirtualDanmakuHolder {
 		boolean found = allDanmakus.remove(projectile) || (temp != null && temp.remove(projectile));
 		if (found) {
 			sendErasure(trackingHost, projectile, kill);
+			if (!ticking) flushErases(trackingHost);
 		}
 		return found;
 	}
@@ -171,6 +197,7 @@ public class VirtualDanmakuHolder {
 				count++;
 			}
 		}
+		if (!ticking) flushErases(trackingHost);
 		return count;
 	}
 }

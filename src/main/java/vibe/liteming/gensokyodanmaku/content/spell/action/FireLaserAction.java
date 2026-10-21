@@ -280,10 +280,10 @@ public record FireLaserAction(
 		NumberProvider scaleFunction = thickness instanceof NumberProviders.Constant ? null : thickness;
 		DanmakuEntityHelper.getOrCreate(laser).visualScale = (float) resolvedThickness;
 		if (laser instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity runtimeLaser) {
-			runtimeLaser.setVisualScale((float) resolvedThickness);
+			runtimeLaser.configureVisualScale((float) resolvedThickness, scaleFunction);
+			ysmProjectile.ifPresent(runtimeLaser.ysmProjectile()::configure);
 		}
 		DanmakuEntityHelper.getOrCreate(laser).color = DanmakuColor.of(color);
-		// ysm
 		// Apply per-action damage type override
 		if (damageType.isPresent()) {
 			DanmakuEntityHelper.getOrCreate(laser).damageTypeOverride = damageType.get();

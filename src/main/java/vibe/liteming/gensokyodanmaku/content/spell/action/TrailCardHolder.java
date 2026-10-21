@@ -25,7 +25,7 @@ import org.jetbrains.annotations.Nullable;
  * of an expired danmaku. Used by DataDrivenTrailAction to execute onExpiry actions
  * from the danmaku's final position rather than the boss's position.
  */
-public class TrailCardHolder implements CardHolder {
+public class TrailCardHolder implements LivingCardHolder {
 
 	private final CardHolder delegate;
 	private final Vec3 position;
@@ -102,8 +102,22 @@ public class TrailCardHolder implements CardHolder {
 	}
 
 	public double casterPower() {
-		return 0;
-	}
+        return self() instanceof net.minecraft.world.entity.player.Player player
+                ? vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper.getEffectivePowerLevel(player) : 0;
+    }
+    @Override public LivingEntity shooter() {
+        return delegate instanceof LivingCardHolder living ? living.shooter() : delegate.self();
+    }
+    @Override public float getDamage(DanmakuBullet type) {
+        return delegate instanceof LivingCardHolder living ? living.getDamage(type) : type.damage();
+    }
+    @Override public float getDamage(DanmakuLaser type) {
+        return delegate instanceof LivingCardHolder living ? living.getDamage(type) : type.damage();
+    }
+    @Override public void shoot(ShooterEntity shooter) {
+        if (delegate instanceof LivingCardHolder living) living.shoot(shooter);
+        else LivingCardHolder.super.shoot(shooter);
+    }
 
 	@Override
 	public DamageSource getDanmakuDamageSource(IDanmakuEntity danmaku) {
@@ -117,7 +131,8 @@ public class TrailCardHolder implements CardHolder {
 	}
 
 	public ShooterEntity prepareShooter(ShooterData data, SpellCard spell) {
-		return null;
+		return delegate instanceof LivingCardHolder living ? living.prepareShooter(data, spell)
+                : LivingCardHolder.super.prepareShooter(data, spell);
 	}
 
 	@Nullable

@@ -423,7 +423,9 @@ public class CertificationController {
 	}
 
 	private void postCertificationEvent() {
-		// Hook for future event posting
+		if (!net.neoforged.fml.ModList.get().isLoaded("kubejs")) return;
+		vibe.liteming.gensokyodanmaku.compat.kubejs.spell.SpellScriptHooks.certification(
+				author, state, definitionHash, failReason == null ? "" : failReason.id());
 	}
 
 	private void fail(SpellCertificationEntity e, CertificationFailReason reason) {

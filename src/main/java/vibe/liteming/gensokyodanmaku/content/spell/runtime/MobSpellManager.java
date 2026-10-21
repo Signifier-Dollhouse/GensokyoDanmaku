@@ -48,6 +48,15 @@ public final class MobSpellManager {
 		return driver != null && driver.isActive();
 	}
 
+	public static void stopSpell(LivingEntity entity, boolean eraseProjectiles) {
+		if (eraseProjectiles) {
+			stopSpell(entity);
+		} else {
+			MobSpellDriver driver = ACTIVE_DRIVERS.get(entity.getUUID());
+			if (driver != null) driver.stop(false);
+		}
+	}
+
 	public static void clearAll() {
 		for (MobSpellDriver driver : ACTIVE_DRIVERS.values()) {
 			driver.stop();

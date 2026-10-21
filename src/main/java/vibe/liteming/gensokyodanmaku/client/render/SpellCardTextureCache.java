@@ -1,6 +1,10 @@
 package vibe.liteming.gensokyodanmaku.client.render;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertifiedSpellSnapshotRequestToServer;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
@@ -22,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 若未找到则向服务端发起拉取并在收到后动态注册为 DynamicTexture。
  */
 @OnlyIn(Dist.CLIENT)
+@EventBusSubscriber(value = Dist.CLIENT, modid = GensokyoDanmaku.MODID)
 public final class SpellCardTextureCache {
 
 	private static final Map<String, DynamicTexture> DYNAMIC_TEXTURES = new ConcurrentHashMap<>();
@@ -29,6 +34,11 @@ public final class SpellCardTextureCache {
 	private static final Set<String> PENDING_REQUESTS = ConcurrentHashMap.newKeySet();
 
 	private SpellCardTextureCache() {
+	}
+
+	@SubscribeEvent
+	public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
+		PENDING_REQUESTS.clear();
 	}
 
 	public static String toStorageKey(String rawKey) {
@@ -62,8 +72,8 @@ public final class SpellCardTextureCache {
 		if (loc != null) return loc;
 
 		// 向服务端发送原始 definitionHash 请求
-		if (PENDING_REQUESTS.add(definitionHash)) {
-			
+		if (Minecraft.getInstance().getConnection() != null && PENDING_REQUESTS.add(definitionHash)) {
+			GensokyoDanmaku.HANDLER.toServer(new CertifiedSpellSnapshotRequestToServer(definitionHash));
 		}
 		return null;
 	}

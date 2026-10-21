@@ -1,33 +1,23 @@
 package vibe.liteming.gensokyodanmaku.content.spell.preview;
-import dev.xkmc.danmakuapi.content.spell.spellcard.SpellCard;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.pipeline.TextureTarget;
 import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.platform.Lighting;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
-import dev.xkmc.fastprojectileapi.render.ProjectileRenderHelper;
-import vibe.liteming.gensokyodanmaku.content.spell.spellcircle.SpellComponent;
-import dev.xkmc.danmakuapi.content.entity.ItemBulletEntity;
-import dev.xkmc.danmakuapi.content.entity.ItemLaserEntity;
-import vibe.liteming.gensokyodanmaku.content.spell.action.ShowSpellTitleAction;
-import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
-
-import java.io.ByteArrayOutputStream;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL30;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 
 /**
  * 离屏纯净渲染器：在 84x128 独立的 FrameBuffer (TextureTarget) 中
@@ -38,7 +28,6 @@ public final class SpellSnapshotRenderer {
 
 	private static final int WIDTH = SpellCardFrameGenerator.CARD_WIDTH;
 	private static final int HEIGHT = SpellCardFrameGenerator.CARD_HEIGHT;
-	private static final ResourceLocation SPELL_CIRCLE_TEX = ResourceLocation.fromNamespaceAndPath(vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku.MODID, "textures/entities/spell_circle.png");
 
 	private SpellSnapshotRenderer() {
 	}
@@ -48,12 +37,30 @@ public final class SpellSnapshotRenderer {
 	 */
 	@Nullable
 	public static byte[] captureSnapshot(VirtualSpellScene scene, OrthographicViewport viewport, float partialTick) {
+		RenderSystem.assertOnRenderThread();
+		Minecraft mc = Minecraft.getInstance();
+		MultiBufferSource.BufferSource buffer = mc.renderBuffers().bufferSource();
+		// Submit GUI vertices to their own target before changing any camera/FBO state.
+		buffer.endBatch();
+		Matrix4f savedProjection = new Matrix4f(RenderSystem.getProjectionMatrix());
+		var savedSorting = RenderSystem.getVertexSorting();
+		int savedDrawTarget = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
+		int savedReadTarget = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
+		int[] savedViewport = new int[4];
+		GL11.glGetIntegerv(GL11.GL_VIEWPORT, savedViewport);
+		boolean savedScissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
+		boolean savedDepthTest = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+		boolean savedDepthMask = GL11.glGetBoolean(GL11.GL_DEPTH_WRITEMASK);
+		RenderSystem.getModelViewStack().pushMatrix().identity();
+		RenderSystem.applyModelViewMatrix();
 		RenderTarget target = null;
 		NativeImage rawSnapshot = null;
 		NativeImage frame = null;
 		NativeImage result = null;
 
 		try {
+			RenderSystem.disableScissor();
+			RenderSystem.depthMask(true);
 			// 1. 创建 84x128 TextureTarget 离屏缓冲
 			target = new TextureTarget(WIDTH, HEIGHT, true, Minecraft.ON_OSX);
 			target.setClearColor(0.1f, 0.1f, 0.18f, 1.0f); // 类似视口的深蓝紫黑底色
@@ -91,15 +98,12 @@ public final class SpellSnapshotRenderer {
 			RenderSystem.enableDepthTest();
 			RenderSystem.depthMask(true);
 
-			Minecraft mc = Minecraft.getInstance();
-			MultiBufferSource.BufferSource buffer = mc.renderBuffers().bufferSource();
 			EntityRenderDispatcher dispatcher = mc.getEntityRenderDispatcher();
 
 			// 3. 渲染施法者魔法阵（如有）
 			OrthographicViewport.renderPreviewCaster(scene, poseStack, buffer, partialTick, previewOrientation);
 
 			// 4. 渲染纯净实体与弹幕（包含延迟弹幕队列）
-			dispatcher.setRenderShadow(false);
 			Quaternionf savedOrientationSnap = CameraOrientationHelper.get(dispatcher);
 			Quaternionf billboardOrientationSnap = new Quaternionf()
 					.mul(com.mojang.math.Axis.YP.rotationDegrees(-yRot))
@@ -107,12 +111,8 @@ public final class SpellSnapshotRenderer {
 			CameraOrientationHelper.set(dispatcher, billboardOrientationSnap);
 			try {
 				for (Entity entity : scene.getHolder().getLocalEntities()) {
-					if (entity.tickCount <= 0 && !(entity instanceof ShooterEntity)) continue;
-					var r = dispatcher.getRenderer(entity);
-					if (r != null) {
-						dispatcher.render(entity, entity.getX(), entity.getY(), entity.getZ(),
-								entity.getYRot(), partialTick, poseStack, buffer, LightTexture.FULL_BRIGHT);
-					}
+					// Use the same interpolation and projectile rendering entry as the live viewport.
+					OrthographicViewport.renderEntity(dispatcher, entity, poseStack, buffer, partialTick);
 				}
 			} finally {
 				CameraOrientationHelper.set(dispatcher, savedOrientationSnap);
@@ -160,20 +160,25 @@ public final class SpellSnapshotRenderer {
 			}
 
 			// 7. 导出为 PNG 字节流
-			ByteArrayOutputStream baos = new ByteArrayOutputStream();
-			byte[] pngBytes = result.asByteArray();
-			return pngBytes != null ? pngBytes : baos.toByteArray();
+			return result.asByteArray();
 
 		} catch (Exception e) {
-			e.printStackTrace();
+			GensokyoDanmaku.LOGGER.error("Failed to capture spell card snapshot", e);
 			return null;
 		} finally {
-			// 恢复主窗口 FBO
-			Minecraft.getInstance().getMainRenderTarget().bindWrite(true);
 			if (target != null) target.destroyBuffers();
 			if (rawSnapshot != null) rawSnapshot.close();
 			if (frame != null) frame.close();
 			if (result != null) result.close();
+			GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, savedDrawTarget);
+			GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, savedReadTarget);
+			RenderSystem.viewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+			RenderSystem.setProjectionMatrix(savedProjection, savedSorting);
+			RenderSystem.getModelViewStack().popMatrix();
+			RenderSystem.applyModelViewMatrix();
+			RenderSystem.depthMask(savedDepthMask);
+			if (savedDepthTest) RenderSystem.enableDepthTest(); else RenderSystem.disableDepthTest();
+			if (savedScissor) GlStateManager._enableScissorTest();
 		}
 	}
 }

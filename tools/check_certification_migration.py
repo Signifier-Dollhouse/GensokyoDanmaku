@@ -40,6 +40,7 @@ def main():
     gateway = method(source("content/spell/certification/CertificationContactGateway.java"),
                      "public static boolean tryHandleContact(ServerPlayer target)")
     bomb = method(source("compat/stg/YHStgApi.java"), "public static boolean tryManualBomb(ServerPlayer player)")
+    receive = method(source("content/capability/GrazeHelper.java"), "public static boolean canReceiveDanmaku(Player player)")
     forbid = method(source("content/capability/GrazeHelper.java"), "public static boolean forbidSpellCardWithMessage(Player player)")
     entity = source("content/spell/certification/SpellCertificationEntity.java")
     movement = method(entity, "protected void projectileMove()")
@@ -55,9 +56,14 @@ def main():
 import java.util.*;
 @interface Nullable {}
 class LivingEntity {}
-class Player extends LivingEntity {}
+class Player extends LivingEntity {
+ boolean creative,spectator,beaten;
+ boolean isCreative(){return creative;} boolean isSpectator(){return spectator;}
+ boolean isAlive(){return true;} boolean hasEffect(Object effect){return beaten;}
+}
+class YHEffects {static final Effect BEATEN=new Effect();static class Effect {Object holder(){return this;}}}
 class ServerPlayer extends Player {
- final UUID id=UUID.randomUUID(); boolean beaten; int messages;
+ final UUID id=UUID.randomUUID(); int messages;
  UUID getUUID(){return id;} void displayClientMessage(Object text,boolean bar){messages++;}
 }
 enum CertificationState {ACTIVE,PREPARE,SUCCESS,FAILED,ABORTED,SYSTEM_ERROR}
@@ -95,6 +101,7 @@ class YHStgApi {
  BOMB
 }
 class GrazeHelper {
+ RECEIVE
  static boolean autoSuccess=true;static int casts;
  static boolean tryCastBombSpell(ServerPlayer p){casts++;return autoSuccess;}
  static boolean forbidDanmaku(Player p){return p instanceof ServerPlayer sp && sp.beaten;}
@@ -162,6 +169,14 @@ public class CheckCertificationMigration {
   check(GrazeHelper.forbidSpellCardWithMessage(s) && st.failReason==CertificationFailReason.OTHER_SPELL,"other-card gate omitted");
   var normal=new ServerPlayer();cap.player=normal;cap.invul=0;cap.spellInvulnerable=false;
   check(cap.performDanmakuHit(new LivingEntity(),4,false)==GrazeCapability.HitType.BOMB && GrazeHelper.casts==1,"ordinary novice auto-bomb regressed");
+  int beforeCasts=GrazeHelper.casts;
+  normal.creative=true;
+  check(cap.performDanmakuHit(new LivingEntity(),4,false)==GrazeCapability.HitType.NONE,"creative contact reached resource settlement");
+  check(GrazeHelper.casts==beforeCasts && !normal.beaten,"creative contact cast Bomb or caused beaten");
+  normal.creative=false;normal.spectator=true;
+  check(!GrazeHelper.canReceiveDanmaku(normal),"spectator entered STG");
+  normal.spectator=false;normal.beaten=true;
+  check(!GrazeHelper.canReceiveDanmaku(normal),"beaten player entered STG");
   var client=new SpellCertificationEntity();client.world.client=true;client.lerpX=9;client.lerpY=6;client.lerpZ=-3;client.lerpSteps=3;client.lerpHeadSteps=2;
   client.projectileMove();check(client.x==3 && client.lerpSteps==2 && client.lerpHeadSteps==1,"network lerp targets not consumed");
   client.projectileMove();client.projectileMove();check(client.x==9 && client.y==6 && client.z==-3 && client.lerpSteps==0,"circle host never reached server position");
@@ -177,12 +192,12 @@ public class CheckCertificationMigration {
   }
   check(SpecialNodeCounter.experimental(new BulletProvider.Constant(GDMBullets.Shape.MOON)),"custom EXP gate lost");
   check(SpecialNodeCounter.experimental(new BulletProvider.Constant(DanmakuItems.Bullet.BUTTERFLY)),"existing butterfly policy changed");
-  System.out.println("PASS: HIT/beaten before invul/bar/auto-bomb; terminal idempotence; BOMB/OTHER_SPELL separation; ordinary auto-bomb; client position targets; post-movement card projection; API bullet policy coverage");
+  System.out.println("PASS: creative/spectator/beaten immunity; HIT/beaten before invul/bar/auto-bomb; terminal idempotence; BOMB/OTHER_SPELL separation; ordinary auto-bomb; client position targets; post-movement card projection; API bullet policy coverage");
  }
 }
 '''
     for key, value in dict(GATEWAY=gateway, TRANSITIONS=transitions, BOMB=bomb,
-                           FORBID=forbid, HIT=hit, MOVE=movement, TICK=tick,
+                           FORBID=forbid, RECEIVE=receive, HIT=hit, MOVE=movement, TICK=tick,
                            SHAPES=shapes, BULLET_NAMES=",".join(names)).items():
         if key in {"GATEWAY", "BULLET_NAMES"}:
             java = java.replace(key, simple(value))

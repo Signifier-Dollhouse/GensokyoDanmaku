@@ -35,7 +35,7 @@ public final class GrazeHelper {
 	}
 
 	public static boolean canReceiveDanmaku(Player player) {
-		return player != null && !player.isSpectator() && player.isAlive()
+		return player != null && !player.isCreative() && !player.isSpectator() && player.isAlive()
 				&& !player.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder());
 	}
 
@@ -115,19 +115,32 @@ public final class GrazeHelper {
 		return false;
 	}
 
-	public static boolean tryToggleManualCombat(ServerPlayer player) {
-		var cap = GrazeCapability.HOLDER.get(player);
-		boolean next = !cap.isInDanmakuCombat();
-		if (next && forbidDanmaku(player)) return false;
-		if (next && !hasSpellCard(player)) {
-			player.displayClientMessage(YHLangData.STG_NEED_SPELL.get(), true);
+	public static boolean tryToggleManualCombat(Player player) {
+		if (player.level().isClientSide()) return false;
+		if (!(player instanceof ServerPlayer sp)) return false;
+		if (!isManualCombatMode() || !canReceiveDanmaku(sp)) return false;
+		if (forbidDanmaku(sp)) {
 			return false;
 		}
-		cap.setForcedDanmakuCombat(next, true);
+		var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE
+				.getActiveTrial(sp);
+		if (trial != null && trial.isActive()) {
+			return false;
+		}
+		var cap = GrazeCapability.HOLDER.get(sp);
+		if (cap.isInDanmakuCombat()) {
+			cap.clearCombatState(true);
+			sp.displayClientMessage(YHLangData.STG_EXIT.get(), true);
+			return true;
+		}
+		if (!hasSpellCard(sp)) {
+			sp.displayClientMessage(YHLangData.STG_NEED_SPELL.get(), true);
+			return false;
+		}
+		cap.setForcedDanmakuCombat(true, false);
 		cap.sync();
-		player.displayClientMessage(next ? YHLangData.STG_ENTER.get()
-				: YHLangData.STG_EXIT.get(), true);
-		return next;
+		sp.displayClientMessage(YHLangData.STG_ENTER.get(), true);
+		return true;
 	}
 
 	public static boolean tryCastBombSpell(ServerPlayer player) {

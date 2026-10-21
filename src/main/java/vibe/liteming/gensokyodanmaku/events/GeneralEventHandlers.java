@@ -28,7 +28,9 @@ public class GeneralEventHandlers {
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)
 	public static void isolateDanmakuProxy(LivingIncomingDamageEvent event) {
-		if (event.getEntity() instanceof DanmakuHostProxy) event.setCanceled(true);
+		if (event.getEntity() instanceof DanmakuHostProxy
+				|| vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellCasterProtection.blocks(event.getEntity(), event.getSource()))
+			event.setCanceled(true);
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGHEST)

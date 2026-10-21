@@ -12,7 +12,6 @@ import com.mojang.serialization.JsonOps;
 import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
 import vibe.liteming.gensokyodanmaku.compat.ysm.YSMClientCompat;
 import vibe.liteming.gensokyodanmaku.compat.ysm.YsmModelCatalogBridge;
-import vibe.liteming.gensokyodanmaku.compat.ysm.YsmClientPresentationBridge;
 import vibe.liteming.gensokyodanmaku.compat.ysm.YsmRenderConfig;
 import vibe.liteming.gensokyodanmaku.content.spell.action.*;
 import vibe.liteming.gensokyodanmaku.content.spell.client.SpellTitleRenderer;

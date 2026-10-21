@@ -1,5 +1,5 @@
 {
-  "type": "minecraft:crafting_shapeless",
+  "type": "gensokyo_danmaku:spell_draft",
   "category": "equipment",
   "ingredients": [
     {

@@ -9,6 +9,7 @@ import net.minecraft.world.entity.player.Player;
 public record CertifiedSpellSnapshotRequestToServer(String definitionHash) implements SerialPacketBase<CertifiedSpellSnapshotRequestToServer> {
 	@Override
 	public void handle(Player player) {
+		if (definitionHash == null || !definitionHash.matches("[0-9a-fA-F]{64}")) return;
 		if (player instanceof ServerPlayer sp && sp.getServer() != null) {
 			byte[] bytes = CertifiedSpellStorage.loadSnapshot(sp.getServer(), definitionHash);
 			if (bytes != null && bytes.length > 0) {

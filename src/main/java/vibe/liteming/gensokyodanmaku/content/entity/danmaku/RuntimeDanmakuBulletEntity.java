@@ -3,6 +3,14 @@ package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 import dev.xkmc.danmakuapi.content.entity.ItemBulletEntity;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
+import dev.xkmc.l2serial.serialization.marker.SerialField;
+import dev.xkmc.danmakuapi.content.spell.mover.DanmakuMover;
+import net.minecraft.world.phys.Vec3;
+import vibe.liteming.gensokyodanmaku.content.spell.physics.HitHoldMover;
+import vibe.liteming.gensokyodanmaku.content.spell.physics.DanmakuBounceResolver;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.CollisionRebasableMover;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext;
+import vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Entity;
@@ -14,33 +22,185 @@ import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.DanmakuEntityHelper;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
 
-import java.util.HashSet;
-import java.util.Set;
-import java.util.UUID;
-
 /** Item bullet with authoritative data-driven hit callbacks. */
 @SerialClass
 public class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
-	private boolean blockCollision = true;
-	private final Set<UUID> hitEntities = new HashSet<>();
+	@SerialField private int extendedLifetime;
+	@SerialField private int currentBounces;
+	@SerialField private DanmakuMover suspendedMover;
+	@SerialField private ProjectileVisualScale visualScale = new ProjectileVisualScale();
+	@SerialField private ProjectileModel ysmProjectile = new ProjectileModel();
+	public ProjectileModel ysmProjectile() { return ysmProjectile; }
+	@SerialField private boolean customTint;
+	@SerialField private int tint = 0xffffffff;
+	@SerialField private int colorAnimationMode;
+	@SerialField private float colorAnimationPeriod = 120;
+	@SerialField private float colorAnimationHueOffset;
+	@SerialField private float colorAnimationSaturation = 1;
+	@SerialField private float colorAnimationBrightness = 1;
+	@SerialField private float colorAnimationAlpha = 1;
+	private LivingEntity retargetTarget;
+	private Vec3 retargetPosition;
+	private boolean inTick, movedByHit;
+	private boolean erased, expiryInvoked;
+	private DanmakuMotionToClient.Reset pendingReset;
 
 	public RuntimeDanmakuBulletEntity(EntityType<? extends ItemBulletEntity> type, Level level) { super(type, level); }
 	public RuntimeDanmakuBulletEntity(EntityType<? extends ItemBulletEntity> type, LivingEntity owner, Level level) { super(type, owner, level); }
 
 	@Override
 	public void tick() {
-		super.tick();
-		if (!level().isClientSide() && isValid()) RuntimeDanmakuSupport.runTrail(this);
+		if (visualScale.update(tickCount, random)) refreshDimensions();
+		if (!level().isClientSide() && isValid()) RuntimeDanmakuSupport.runTrailBeforeMove(this);
+		inTick = true;
+		movedByHit = false;
+		try { super.tick(); } finally { inTick = false; }
+		if (!level().isClientSide() && isAddedToLevel() && getOwner() instanceof LivingEntity host) {
+			DanmakuMotionToClient.send(host, java.util.List.of(this));
+		}
+	}
+
+	public void configureVisualScale(float scale, vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider function) {
+		visualScale.configure(scale, function);
+		visualScale.update(tickCount, random);
+		refreshDimensions();
+	}
+	public void setTint(int argb) { tint = argb; customTint = true; }
+	public boolean hasCustomTint() { return customTint; }
+	public void configureColorAnimation(vibe.liteming.gensokyodanmaku.content.spell.definition.DanmakuColorAnimation.Resolved animation) {
+		customTint = true;
+		colorAnimationMode = animation.mode();
+		colorAnimationPeriod = Math.max(1.0e-3f, animation.period());
+		colorAnimationHueOffset = animation.hueOffset();
+		colorAnimationSaturation = animation.saturation();
+		colorAnimationBrightness = animation.brightness();
+		colorAnimationAlpha = animation.alpha();
+	}
+	public int getRenderTint(float partialTick) {
+		if (colorAnimationMode == vibe.liteming.gensokyodanmaku.content.spell.definition.DanmakuColorAnimation.Resolved.HUE_CYCLE) {
+			float hue = colorAnimationHueOffset + (tickCount + partialTick) / colorAnimationPeriod;
+			hue -= (float) Math.floor(hue);
+			int rgb = net.minecraft.util.Mth.hsvToRgb(hue, colorAnimationSaturation, colorAnimationBrightness) & 0xffffff;
+			int alpha = Math.clamp((int) (colorAnimationAlpha * 255), 0, 255);
+			return alpha << 24 | rgb;
+		}
+		return tint;
+	}
+	@Override public float scale() { return super.scale() * (visualScale == null ? 1 : visualScale.current()); }
+	@Override public void readSpawnData(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
+		super.readSpawnData(buffer);
+		visualScale.update(tickCount, random);
+		refreshDimensions();
+	}
+	@Override public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+		super.readAdditionalSaveData(tag);
+		visualScale.update(tickCount, random);
+		refreshDimensions();
 	}
 
 	@Override
 	public boolean checkBlockHit() {
-		return blockCollision && super.checkBlockHit();
+		// Clients have no runtime hit callbacks. World raycasts there cannot
+		// decide a disposition; apply the authoritative reset/erase packets.
+		// The editor probes its virtual block target separately.
+		return !level().isClientSide() && !isHolding() && super.checkBlockHit();
 	}
+
+	@Override public int lifetime() {
+		return isHolding() ? Integer.MAX_VALUE : Math.max(super.lifetime(), extendedLifetime);
+	}
+
+	public boolean isHolding() { return mover instanceof HitHoldMover; }
+	public int currentBounces() { return currentBounces; }
+	public void extendLifetimeForHold(int ticks) {
+		extendedLifetime = (int) Math.min(Integer.MAX_VALUE - 1L,
+				Math.max((long) Math.max(super.lifetime(), extendedLifetime) + ticks, (long) tickCount + ticks + 1));
+	}
+	public void setRetargetTarget(LivingEntity target) {
+		retargetTarget = target;
+		retargetPosition = target == null ? null : target.position().add(0, target.getBbHeight() / 2, 0);
+	}
+	private Vec3 bounceTarget() {
+		if (retargetTarget != null && retargetTarget.isAlive()) setRetargetTarget(retargetTarget);
+		if (retargetPosition != null) return retargetPosition;
+		if (getOwner() instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() != null)
+			return mob.getTarget().position().add(0, mob.getTarget().getBbHeight() / 2, 0);
+		return null;
+	}
+	public void clearHoldState() {
+		suspendedMover = null;
+		if (isHolding()) mover = null;
+	}
+	private void resetMotion(Vec3 pos, Vec3 velocity, int kind) {
+		setPos(pos);
+		setDeltaMovement(velocity);
+		var rot = dev.xkmc.fastprojectileapi.entity.ProjectileMovement.of(velocity).rot();
+		setXRot((float) Math.toDegrees(rot.x)); setYRot((float) Math.toDegrees(rot.y));
+		setOldPosAndRot();
+		if (inTick) movedByHit = true;
+		queueMotionReset(pos, velocity, kind);
+	}
+	private void queueMotionReset(Vec3 position, Vec3 velocity, int kind) {
+		if (!level().isClientSide()) pendingReset = new DanmakuMotionToClient.Reset(getId(), position,
+				velocity, currentBounces, tickCount, extendedLifetime, kind);
+	}
+	public void enterHoldState(Vec3 pos, Vec3 incoming) {
+		if (!isHolding()) suspendedMover = mover;
+		mover = new HitHoldMover(incoming);
+		resetMotion(pos, Vec3.ZERO, 1);
+		queueMotionReset(pos, incoming, 1);
+	}
+	public void applyContinueState(Vec3 pos, Vec3 velocity) {
+		clearHoldState();
+		resetMotion(pos, velocity, 2);
+	}
+	public void applyBounceState(Vec3 pos, Vec3 velocity, int bounces) {
+		var original = suspendedMover != null ? suspendedMover : mover;
+		suspendedMover = null;
+		mover = original instanceof CollisionRebasableMover rebasable
+				? rebasable.rebaseAfterCollision(pos, velocity, tickCount) : null;
+		currentBounces = bounces;
+		resetMotion(pos, velocity, 0);
+	}
+	@Override protected void projectileMove() {
+		// BaseProjectile moves after onHit. A collision reset already placed us at
+		// the authoritative contact/resume point; do not integrate a second step.
+		if (!erased && !movedByHit) super.projectileMove();
+	}
+	@Override public void markErased(boolean kill) { erased = true; super.markErased(kill); }
+	@Override protected void terminate() {
+		if (erased || expiryInvoked) return;
+		expiryInvoked = true;
+		var data = DanmakuEntityHelper.get(this);
+		if (data != null && data.onExpiry != null) RuntimeDanmakuSupport.runNaturalExpiry(this);
+		else super.terminate();
+	}
+	/** The editor ticks ClientLevel projectiles, where BaseProjectile never terminates. */
+	public void runPreviewNaturalExpiry() { terminate(); }
+
+	DanmakuMotionToClient.Reset takeMotionReset() {
+		var reset = pendingReset;
+		pendingReset = null;
+		return reset;
+	}
+	public void applyMotionReset(DanmakuMotionToClient.Reset reset) {
+		tickCount = reset.age();
+		extendedLifetime = reset.lifetime();
+		switch (reset.kind()) {
+			case 0 -> applyBounceState(reset.position(), reset.velocity(), reset.bounces());
+			case 1 -> enterHoldState(reset.position(), reset.velocity());
+			case 2 -> applyContinueState(reset.position(), reset.velocity());
+			default -> { }
+		}
+	}
+
+	private Entity ignoredEmitter;
+    public void ignoreEmitter(Entity entity) { ignoredEmitter = entity; }
 
 	@Override
 	public boolean canHitEntity(Entity target) {
-		if (!super.canHitEntity(target)) return false;
+		if (target == ignoredEmitter) return false;
+		if (isHolding() || !super.canHitEntity(target)) return false;
 		Entity owner = getOwner();
 		if (owner instanceof Player player && target instanceof LivingEntity living) {
 			return vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
@@ -52,22 +212,16 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
 	@Override
 	public void onHitEntity(EntityHitResult result) {
 		if (level().isClientSide()) return;
-		if (!hitEntities.add(result.getEntity().getUUID())) return;
 		RuntimeDanmakuSupport.hurtTarget(this, result);
 		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(this);
 		SpellHitContext context = RuntimeDanmakuSupport.context(this, SpellHitContext.HitType.ENTITY,
-				new net.minecraft.world.phys.Vec3(xOld, yOld, zOld), result.getLocation(), position(),
-				net.minecraft.world.phys.Vec3.ZERO,
+				position(), result.getLocation(), position().add(getDeltaMovement()),
+				getDeltaMovement().normalize().scale(-1),
 				getDeltaMovement(), result.getEntity());
 		if (data != null && data.onHitEntity != null && data.onHitEntity.hasRuntimeContext()) {
 			data.onHitEntity.executeEntityHit(context);
 		}
-		HitBehavior behavior = context.isTerminal() ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorEntity;
-		if (context.disposition() == SpellHitContext.HitDisposition.DISCARD || behavior == HitBehavior.DISCARD) markErased(false);
-		else if (context.disposition() == SpellHitContext.HitDisposition.EXPIRE || behavior == HitBehavior.EXPIRE) {
-			RuntimeDanmakuSupport.runExpiry(this, context, data);
-			markErased(false);
-		}
+		applyHitDisposition(context, data);
 	}
 
 	@Override
@@ -75,19 +229,62 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
 		if (level().isClientSide()) return;
 		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(this);
 		SpellHitContext context = RuntimeDanmakuSupport.context(this, SpellHitContext.HitType.BLOCK,
-				new net.minecraft.world.phys.Vec3(xOld, yOld, zOld), result.getLocation(), position(),
+				position(), result.getLocation(), position().add(getDeltaMovement()),
 				new net.minecraft.world.phys.Vec3(result.getDirection().getNormal().getX(),
 						result.getDirection().getNormal().getY(), result.getDirection().getNormal().getZ()),
 				getDeltaMovement(), null);
 		if (data != null && data.onHitBlock != null && data.onHitBlock.hasRuntimeContext()) data.onHitBlock.executeBlockHit(context);
-		HitBehavior behavior = context.isTerminal() ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorBlock;
-		if (context.disposition() == SpellHitContext.HitDisposition.CONTINUE || behavior == HitBehavior.CONTINUE) {
-			blockCollision = false;
-			return;
+		applyHitDisposition(context, data);
+	}
+
+	private void applyFallback(SpellHitContext context, DanmakuEntityHelper.ProjectileData data) {
+		HitBehavior behavior = data == null ? HitBehavior.CONTINUE
+				: RuntimeDanmakuSupport.fallback(data, context.hitType() == SpellHitContext.HitType.BLOCK);
+		context.resolve(SpellHitContext.HitDisposition.valueOf(behavior.name()));
+		applyHitDisposition(context, data);
+	}
+	private void applyHitDisposition(SpellHitContext context, DanmakuEntityHelper.ProjectileData data) {
+		if (!isValid()) return;
+		switch (context.disposition()) {
+			case UNRESOLVED -> applyFallback(context, data);
+			case DISCARD -> { clearHoldState(); markErased(false); }
+			case EXPIRE -> {
+				clearHoldState();
+				expiryInvoked = true;
+				RuntimeDanmakuSupport.runExpiry(this, context, data);
+				markErased(false);
+			}
+			case CONTINUE -> {
+				if (context.hitType() == SpellHitContext.HitType.BLOCK)
+					applyContinueState(context.movementEnd(), context.incomingVelocity());
+				else if (isHolding()) applyContinueState(position(), context.incomingVelocity());
+				// Ordinary entity piercing keeps the mover and this tick's flight.
+				// Damage cooldown is owned by the damage/combat policy, not a
+				// projectile-lifetime UUID blacklist (which also swallowed callbacks).
+			}
+			case BOUNCE -> {
+				var result = DanmakuBounceResolver.resolve(context.hitPosition(), context.incomingVelocity(),
+						context.hitNormal(), context.bounceConfig(), currentBounces, bounceTarget());
+				if (result.erased()) applyFallback(context, data);
+				else applyBounceState(result.newPos(), result.newVel(), result.updatedBounces());
+			}
+			case HOLD -> {
+				var resume = context.holdResumeContext();
+				if (resume == null || !resume.isUsable() || context.deferredBody() == null) {
+					clearHoldState(); markErased(false); return;
+				}
+				extendLifetimeForHold(context.holdTicks());
+				enterHoldState(context.hitPosition().add(context.hitNormal().normalize().scale(0.08)), context.incomingVelocity());
+				resume.runtime().schedulePersistentDelayed(resume.runtime().getTotalTick() + context.holdTicks(),
+						java.util.List.<SpellAction>of(ctx -> {
+							if (!isValid() || isRemoved()) { context.clearHoldResumeContext(); return; }
+							var body = context.beginResumeAndTakeBody();
+							if (body != null) new SpellContext(resume.holder(), resume.definition(), resume.runtime(),
+									ctx.difficulty(), context, context.callbackContext().orElse(null)).executeList(body);
+							applyHitDisposition(context, data);
+							if (context.disposition() != SpellHitContext.HitDisposition.HOLD) context.clearHoldResumeContext();
+						}), resume.holder(), context.callbackContext().orElse(null));
+			}
 		}
-		if (context.disposition() == SpellHitContext.HitDisposition.EXPIRE || behavior == HitBehavior.EXPIRE) {
-			RuntimeDanmakuSupport.runExpiry(this, context, data);
-		}
-		markErased(false);
 	}
 }

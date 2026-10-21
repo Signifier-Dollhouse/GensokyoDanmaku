@@ -1,7 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.spell.item;
 
 import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
-import dev.xkmc.danmakuapi.content.spell.item.PlayerHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerHolder;
 import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellPermissionService;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime;
@@ -50,7 +50,7 @@ public class RuntimeItemSpell extends ItemSpell {
 		if (runtime == null) return true;
 		if (!(player instanceof net.minecraft.server.level.ServerPlayer sp)) return true;
 		var target = cachedTarget != null && cachedTarget.isAlive() ? cachedTarget : null;
-		holder = new PlayerHolder(player, dir, this, target);
+		holder = new PlayerHolder(sp, dir, this, target);
 
 		SpellRuntime active = runtime;
 		if (tickCount < maxDuration) {
@@ -75,7 +75,12 @@ public class RuntimeItemSpell extends ItemSpell {
 	}
 
 	public void clearDanmaku() {
-	}
+        var cache = ((vibe.liteming.gensokyodanmaku.mixin.ItemSpellCacheAccessor) this).gensokyoDanmaku$getCache();
+        // Erasure callbacks can affect gameplay; iterate a snapshot as in the virtual holder.
+        var snapshot = List.copyOf(cache);
+        cache.clear();
+        for (var danmaku : snapshot) danmaku.markErased(false);
+    }
 
 	public void switchSpell(SpellDefinition definition, boolean clearScreen) {
 		SpellRuntime next = new SpellRuntime(definition);
@@ -86,6 +91,7 @@ public class RuntimeItemSpell extends ItemSpell {
 	}
 
 	public void switchSpell(SpellDefinition definition, SpellRuntime nextRuntime, boolean clearScreen) {
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(runtime);
 		retainDelayedRuntime(runtime);
 		this.definition = definition;
 		if (clearScreen) {

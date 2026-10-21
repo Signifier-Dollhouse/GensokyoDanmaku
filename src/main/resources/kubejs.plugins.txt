@@ -1,0 +1,1 @@
+vibe.liteming.gensokyodanmaku.compat.kubejs.spell.YHSpellKubeJSPlugin

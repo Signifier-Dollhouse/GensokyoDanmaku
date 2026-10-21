@@ -184,6 +184,50 @@ public class ClientEraseCheck {
 })
 
 
+# Transport adapters follow the bounded GD transport; production holder/mixin
+# remain the code under test. Full spawn batching is covered by check_danmaku_network.
+SOURCES.update({
+    'vibe/liteming/gensokyodanmaku/content/entity/danmaku/DanmakuNetwork.java': '''
+package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+public class DanmakuNetwork {
+ public static final int MAX_PER_PACKET=2000;
+ public static void send(net.minecraft.world.entity.LivingEntity h,java.util.List<dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile> ps){
+  dev.xkmc.danmakuapi.content.virtual.DanmakuManager.send(h,ps);
+ }
+}''',
+    'vibe/liteming/gensokyodanmaku/content/entity/danmaku/BatchEraseDanmakuToClient.java': '''
+package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+public record BatchEraseDanmakuToClient(int[] ids,boolean kill) {}''',
+    'vibe/liteming/gensokyodanmaku/init/GensokyoDanmaku.java': '''
+package vibe.liteming.gensokyodanmaku.init;
+public class GensokyoDanmaku {
+ public static final Handler HANDLER=new Handler();public static class Handler {
+ public void toClientPlayer(vibe.liteming.gensokyodanmaku.content.entity.danmaku.BatchEraseDanmakuToClient p,Object player){
+  for(int id:p.ids())dev.xkmc.danmakuapi.init.DanmakuAPI.events.add("erase:"+id);
+ }}
+}''',
+    'it/unimi/dsi/fastutil/ints/IntArrayList.java': '''
+package it.unimi.dsi.fastutil.ints;
+public class IntArrayList extends java.util.ArrayList<Integer> {
+ public int[] toIntArray(){return stream().mapToInt(i->i).toArray();}
+}''',
+    'it/unimi/dsi/fastutil/ints/IntOpenHashSet.java': '''
+package it.unimi.dsi.fastutil.ints;
+public class IntOpenHashSet extends java.util.HashSet<Integer> {
+ public IntOpenHashSet(int[] ids){for(int id:ids)add(id);}
+}''',
+    'vibe/liteming/gensokyodanmaku/content/entity/danmaku/DanmakuMotionToClient.java': '''
+package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+public class DanmakuMotionToClient {
+ public record Reset(int id){}
+ public static void send(net.minecraft.world.entity.LivingEntity host,java.util.List<dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile> p){}
+}''',
+    'vibe/liteming/gensokyodanmaku/content/entity/danmaku/RuntimeDanmakuBulletEntity.java': '''
+package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+public class RuntimeDanmakuBulletEntity extends dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile {
+ public RuntimeDanmakuBulletEntity(){super(21);}public void applyMotionReset(DanmakuMotionToClient.Reset reset){}
+}''',
+})
 def main():
     repo = Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="gd-lifecycle-") as directory:
@@ -197,6 +241,8 @@ def main():
         files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/VirtualDanmakuHolder.java"))
         files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/mixin/client/ClientDanmakuCacheMixin.java"))
         files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/LaserProjectionAccess.java"))
+        files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/DanmakuErasureAccess.java"))
+        files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/DanmakuMotionAccess.java"))
         subprocess.run(["javac", "-encoding", "UTF-8", "-d", str(root / "classes"), *files], check=True)
         subprocess.run(["java", "-cp", str(root / "classes"), "Check"], check=True)
 

@@ -15,7 +15,7 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "youkaishomecoming:dynamic_spell_blank"
+        "recipe": "gensokyo_danmaku:dynamic_spell_blank"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
@@ -28,7 +28,7 @@
   ],
   "rewards": {
     "recipes": [
-      "youkaishomecoming:dynamic_spell_blank"
+      "gensokyo_danmaku:dynamic_spell_blank"
     ]
   },
   "sends_telemetry_event": false

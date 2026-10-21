@@ -93,18 +93,19 @@ final class RuntimeDanmakuSupport {
 		action.execute(action.cachedHolder(), callback);
 	}
 
-	static void runTrail(SimplifiedProjectile source) {
+	static void runTrailBeforeMove(SimplifiedProjectile source) {
 		if (source.level().isClientSide()) return;
 		var data = DanmakuEntityHelper.get(source);
 		DataDrivenTrailAction action = data == null ? null : data.onTrail;
 		if (action == null || !action.hasRuntimeContext()) return;
 		int interval = Math.max(1, data.trailInterval);
-		if (source.tickCount % interval != 0) return;
+		int age = source.tickCount + 1;
+		if (age <= 0 || age % interval != 0) return;
 		Vec3 position = source.position();
 		Vec3 velocity = source.getDeltaMovement();
 		Vec3 previous = new Vec3(source.xOld, source.yOld, source.zOld);
 		var callback = ProjectileCallbackContext.point(ProjectileCallbackContext.Kind.TRAIL, source,
-				position, velocity, previous, position, null, null, null);
+				position, velocity, position, position.add(velocity), null, null, null);
 		action.execute(action.cachedHolder(), callback);
 	}
 }

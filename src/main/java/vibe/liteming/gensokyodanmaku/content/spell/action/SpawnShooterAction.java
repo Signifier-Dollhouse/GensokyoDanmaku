@@ -112,9 +112,9 @@ public record SpawnShooterAction(
                 YsmRenderConfig.EMPTY, true, body, true);
     }
 
-    public String ysmModel() { return ysm.modelId(); }
+    public String ysmModel() { return ysm.model(); }
     public String ysmTexture() { return ""; }
-    public String ysmAnimation() { return ysm.animation(); }
+    public String ysmAnimation() { return ysm.hint(); }
     public int ysmDuration() { return 0; }
     public String ysmClearTarget() { return ""; }
 
@@ -193,7 +193,8 @@ public record SpawnShooterAction(
             Vec3 targetPos = moverConfig.resolveTargetPos(ctx, spawnPos);
             entity.mover = moverConfig.create(ctx, spawnPos, vel, baseDir, targetPos, casterPos);
         }
-        entity.setYsmRenderOverride(ysm.modelId(), ysm.texture(), ysm.animation(), ysm.duration(), ysm.clearTarget());
-        if (holder instanceof vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder lch) { lch.shoot(entity); }
+        ysm.apply(entity);
+        if (holder instanceof LivingCardHolder lch) lch.shoot(entity);
+        else holder.self().level().addFreshEntity(entity);
     }
 }

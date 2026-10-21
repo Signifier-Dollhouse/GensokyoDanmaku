@@ -3,6 +3,6 @@
   "pools": [{
     "rolls": 1.0,
     "bonus_rolls": 0.0,
-    "entries": [{ "type": "minecraft:item", "name": "youkaishomecoming:non_spell_aura" }]
+    "entries": [{ "type": "minecraft:item", "name": "gensokyo_danmaku:non_spell_aura" }]
   }]
 }

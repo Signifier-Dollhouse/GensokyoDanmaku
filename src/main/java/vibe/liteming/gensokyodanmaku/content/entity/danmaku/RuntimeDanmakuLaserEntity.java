@@ -24,11 +24,17 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 	private boolean expiryHandled;
 	private boolean projectionDirty;
 	@SerialField private double wallDistance = -1;
-	@SerialField private float visualScale = 1;
+	@SerialField private ProjectileVisualScale visualScale = new ProjectileVisualScale();
+	@SerialField private ProjectileModel ysmProjectile = new ProjectileModel();
+	public ProjectileModel ysmProjectile() { return ysmProjectile; }
 
 	public void setVisualScale(float scale) {
+		configureVisualScale(scale, null);
+	}
+	public void configureVisualScale(float scale, vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider function) {
 		Vec3 beamStart = position().add(0, getBbHeight() / 2.0, 0);
-		visualScale = Float.isFinite(scale) ? Math.max(0, scale) : 1;
+		visualScale.configure(scale, function);
+		visualScale.update(tickCount, random);
 		refreshDimensions();
 		setPos(beamStart.subtract(0, getBbHeight() / 2.0, 0));
 	}
@@ -40,7 +46,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 		setYRot(yRotO + net.minecraft.util.Mth.wrapDegrees((float) Math.toDegrees(rotation.y()) - yRotO));
 	}
 
-	@Override public float scale() { return super.scale() * visualScale; }
+	@Override public float scale() { return super.scale() * (visualScale == null ? 1 : visualScale.current()); }
 
 	@Override public float effectiveLength(float partialTick) {
 		return LaserBlockHitEffect.clipLength(super.effectiveLength(partialTick), wallDistance);
@@ -73,6 +79,12 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 	public void readSpawnData(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
 		super.readSpawnData(buffer);
 		// Item stack and visual scale are restored by PacketCodec without setters.
+		visualScale.update(tickCount, random);
+		refreshDimensions();
+	}
+	@Override public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+		super.readAdditionalSaveData(tag);
+		visualScale.update(tickCount, random);
 		refreshDimensions();
 	}
 
@@ -85,8 +97,12 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 	}
 	@Override public boolean checkEntityHit() { return entityCollision && super.checkEntityHit(); }
 
+	private Entity ignoredEmitter;
+    public void ignoreEmitter(Entity entity) { ignoredEmitter = entity; }
+
 	@Override
 	public boolean canHitEntity(Entity target) {
+		if (target == ignoredEmitter) return false;
 		if (!super.canHitEntity(target)) return false;
 		Entity owner = getOwner();
 		if (owner instanceof Player player && target instanceof LivingEntity living) {
@@ -109,14 +125,19 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 
 	@Override
 	public void tick() {
+		Vec3 beamStart = position().add(0, getBbHeight() / 2.0, 0);
+		if (visualScale.update(tickCount, random)) {
+			refreshDimensions();
+			setPos(beamStart.subtract(0, getBbHeight() / 2.0, 0));
+		}
 		if (!level().isClientSide() && !erased && !isValid()) {
 			if (!expiryHandled) RuntimeDanmakuSupport.runNaturalExpiry(this);
 			expiryHandled = true;
 			markErased(false);
 			return;
 		}
+		if (!level().isClientSide() && !erased && isValid()) RuntimeDanmakuSupport.runTrailBeforeMove(this);
 		super.tick();
-		if (!level().isClientSide() && !erased && isValid()) RuntimeDanmakuSupport.runTrail(this);
 		if (!level().isClientSide() && isAddedToLevel() && getOwner() instanceof LivingEntity owner) {
 			LaserProjectionToClient.send(owner, java.util.List.of(this));
 		}

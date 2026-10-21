@@ -26,7 +26,7 @@ public final class DanmakuRenderSetup {
 		event.enqueueWork(() -> {
 			// Prewarm the union before sizing the fixed batch queue, regardless of setup listener order.
 			for (var type : GDMBullets.values())
-				for (var color : DyeColor.values()) type.get(color).get().getTypeForRender();
+				for (var color : DyeColor.values()) BillboardProjectileBatch.prewarm(type.get(color).get());
 			for (var type : DanmakuItems.Laser.values())
 				for (var color : DyeColor.values()) type.get(color).get().getTypeForRender();
 			ProjectileRenderHelper.setup();

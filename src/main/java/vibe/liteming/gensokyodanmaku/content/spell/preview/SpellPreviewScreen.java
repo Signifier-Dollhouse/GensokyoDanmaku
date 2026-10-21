@@ -509,7 +509,7 @@ public class SpellPreviewScreen extends Screen {
 		// offered before secondary presentation and tree-management controls.
 		bx = addTopBarButtonIfFits(bx, by, SpellEditorLocalization.t("Save & Refresh"), 76, btn -> applyToEntities(), fullEdit, rightLimit);
 		boolean canCertify = isCertifiable();
-		bx = addTopBarButtonIfFits(bx, by, SpellEditorLocalization.t("Certify & Export"), 84, btn -> openCertification(), fullEdit, rightLimit);
+		bx = addTopBarButtonIfFits(bx, by, SpellEditorLocalization.t("Certify & Export"), 84, btn -> openCertification(), fullEdit && canCertify, rightLimit);
 		// Card-face capture remains a direct top-bar action when space permits,
 		// while the same entry automatically falls back to More on narrow layouts.
 		bx = addTopBarButtonIfFits(bx, by, SpellEditorLocalization.t("Capture Card Face"), 82,
@@ -751,13 +751,12 @@ public class SpellPreviewScreen extends Screen {
 	public boolean hasValidCertificationDraft() {
 		var player = Minecraft.getInstance().player;
 		if (player == null || definition == null) return false;
-		if (player.isCreative() || player.hasPermissions(2)) return true; // OP 模式无需草稿
 
 		for (var stack : player.getInventory().items) {
 			if (stack.getItem() instanceof DynamicSpellItem && !DynamicSpellItem.isComplete(stack)
 					&& !vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellValidator.isCertified(stack)) {
 				var bound = DynamicSpellItem.getSpellId(stack);
-				if (bound == null || bound.equals(definition.id)) {
+				if (bound != null && bound.equals(definition.id)) {
 					return true;
 				}
 			}
@@ -1337,6 +1336,8 @@ public class SpellPreviewScreen extends Screen {
 									Component.translatable("youkaishomecoming.spell.snapshot_confirm.saved"), false);
 						}
 					}));
+		} else {
+			EditorNotifications.show(Component.translatable("youkaishomecoming.spell_editor.message.snapshot_failed"));
 		}
 	}
 

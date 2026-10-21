@@ -4,16 +4,25 @@ import vibe.liteming.gensokyodanmaku.content.spell.certification.network.Certifi
 import vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertificationQuoteRequestToServer;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertificationStartRequestToServer;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
+import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellAnalysisLimits;
+import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellValidator;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 
+/**
+ * Server certification dialog (design doc §5.2, §18): read-only health-plan
+ * totals, firm quote display (server-authoritative) and start confirmation. The client never
+ * declares success; every parameter is re-clamped server-side and the
+ * definition is resolved from the quote cache (quoteId only).
+ */
 public class CertificationScreen extends Screen {
 
 	private final SpellDefinition definition;
@@ -24,7 +33,7 @@ public class CertificationScreen extends Screen {
 		this(definition, null);
 	}
 
-	public CertificationScreen(SpellDefinition definition, @Nullable Screen parentScreen) {
+	public CertificationScreen(SpellDefinition definition, @org.jetbrains.annotations.Nullable Screen parentScreen) {
 		super(Component.translatable("youkaishomecoming.cert.screen.title"));
 		this.definition = definition;
 		this.parentScreen = parentScreen;
@@ -40,6 +49,7 @@ public class CertificationScreen extends Screen {
 						}).bounds(cx - 160, y, 320, 20).build());
 		y += 34;
 
+		// the arena half size is fixed by config (UI selection is ignored)
 		double halfSize = YHModConfig.COMMON.certificationFixedArenaHalfSize.get();
 		addRenderableWidget(Button.builder(Component.translatable(
 						"youkaishomecoming.cert.screen.arena_fixed", String.format(Locale.ROOT, "%.0f", halfSize)),
@@ -48,45 +58,116 @@ public class CertificationScreen extends Screen {
 		y += 34;
 
 		addRenderableWidget(Button.builder(Component.translatable("youkaishomecoming.cert.screen.request_quote"),
-				b -> {
-					status = Component.translatable("youkaishomecoming.cert.screen.requesting");
-					GensokyoDanmaku.HANDLER.toServer(new CertificationQuoteRequestToServer(definition.id.toString()));
-				}).bounds(cx - 160, y, 320, 20).build());
-		y += 34;
-
+						b -> requestQuote()).bounds(cx - 120, y, 110, 20).build());
 		addRenderableWidget(Button.builder(Component.translatable("youkaishomecoming.cert.screen.start"),
-				b -> {
-					var quote = CertificationClientHandler.getPendingQuote();
-					if (quote != null) {
-						GensokyoDanmaku.HANDLER.toServer(new CertificationStartRequestToServer(quote.quoteId()));
-						onClose();
-					} else {
-						status = Component.translatable("youkaishomecoming.cert.screen.no_quote");
-					}
-				}).bounds(cx - 160, y, 320, 20).build());
-		y += 34;
+						b -> startCertification()).bounds(cx + 14, y, 110, 20).build());
+		y += 24;
+		addRenderableWidget(Button.builder(Component.translatable("youkaishomecoming.cert.screen.cancel"),
+						b -> onClose()).bounds(cx - 40, y, 80, 20).build());
+	}
 
-		addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose())
-				.bounds(cx - 160, y, 320, 20).build());
-
+	private void requestQuote() {
+		// Only the server-owned spell id crosses the wire. The server applies the
+		// configured duration bounds and reads the canonical action tree itself.
 		GensokyoDanmaku.HANDLER.toServer(new CertificationQuoteRequestToServer(definition.id.toString()));
+		status = Component.translatable("youkaishomecoming.cert.screen.quote_requested");
+	}
+
+	private void startCertification() {
+		var quote = CertificationClientHandler.getPendingQuote();
+		if (quote == null) {
+			status = Component.translatable("youkaishomecoming.cert.screen.no_quote");
+			return;
+		}
+
+		boolean freshSnapshotRequired = requiresFreshSnapshot();
+		// Reuse the decorative card face across definition edits unless a washed draft requires a new photo.
+		String safeId = vibe.liteming.gensokyodanmaku.client.render.SpellCardTextureCache.toStorageKey(definition.id.toString());
+		java.nio.file.Path file = Minecraft.getInstance().gameDirectory.toPath()
+				.resolve("spell_snapshots").resolve(safeId + ".png");
+		if (!freshSnapshotRequired && java.nio.file.Files.isRegularFile(file)) {
+			try {
+				byte[] snap = java.nio.file.Files.readAllBytes(file);
+				vibe.liteming.gensokyodanmaku.client.render.SpellCardTextureCache.saveLocalSnapshot(
+						quote.definitionHash(), snap);
+				sendStart(new CertificationStartRequestToServer(quote.quoteId(), snap));
+				CertificationClientHandler.clearPendingQuote();
+				onClose();
+				return;
+			} catch (Exception ignored) {
+			}
+		}
+
+		// 本地尚无快照，进入视口取景拍照流程
+		if (parentScreen instanceof vibe.liteming.gensokyodanmaku.content.spell.preview.SpellPreviewScreen previewScreen) {
+			previewScreen.getViewport().setCardFrameGuideActive(true);
+			byte[] snap = vibe.liteming.gensokyodanmaku.content.spell.preview.SpellSnapshotRenderer.captureSnapshot(
+					previewScreen.getScene(), previewScreen.getViewport(), 0);
+			if (snap != null && snap.length > 0) {
+				Minecraft.getInstance().setScreen(
+						new SpellCardSnapshotConfirmScreen(previewScreen, snap, () -> {
+							previewScreen.getViewport().setCardFrameGuideActive(false);
+							saveConfirmedSnapshot(snap, quote.definitionHash());
+							sendStart(new CertificationStartRequestToServer(
+									quote.quoteId(), snap, freshSnapshotRequired));
+							CertificationClientHandler.clearPendingQuote();
+						}));
+				return;
+			}
+		}
+
+		// Keep the quote and let the player retry; do not certify an uncaptured card face.
+		status = Component.translatable("youkaishomecoming.spell_editor.message.snapshot_failed");
+	}
+
+	private static void sendStart(CertificationStartRequestToServer request) {
+		for (var chunk : request.chunks()) GensokyoDanmaku.HANDLER.toServer(chunk);
+	}
+
+	private boolean requiresFreshSnapshot() {
+		var player = Minecraft.getInstance().player;
+		if (player == null || definition == null || player.isCreative() || player.hasPermissions(2)) return false;
+		for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+			var stack = player.getInventory().getItem(slot);
+			if (stack.getItem() instanceof DynamicSpellItem
+					&& !DynamicSpellItem.isComplete(stack)
+					&& !CertifiedSpellValidator.isCertified(stack)
+					&& definition.id.equals(DynamicSpellItem.getSpellId(stack))) {
+				return DynamicSpellItem.requiresCardFaceRefresh(stack);
+			}
+		}
+		return false;
+	}
+
+	private void saveConfirmedSnapshot(byte[] snapBytes, String definitionHash) {
+		if (snapBytes == null || snapBytes.length == 0 || definition == null) return;
+		vibe.liteming.gensokyodanmaku.client.render.SpellCardTextureCache.saveLocalSnapshot(
+				definition.id.toString(), snapBytes);
+		vibe.liteming.gensokyodanmaku.client.render.SpellCardTextureCache.saveLocalSnapshot(
+				definitionHash, snapBytes);
+	}
+
+	@Override
+	public void onClose() {
+		if (minecraft != null) minecraft.setScreen(parentScreen);
 	}
 
 	@Override
 	public void renderBackground(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
-		// No-op: 遵循 1.21+ UI 规范，禁用原版高斯模糊 (renderBlurredBackground)，由 render() 统一绘制背景
+		// The screen draws its own background; do not invoke vanilla blur.
 	}
 
 	@Override
 	public void render(GuiGraphics gui, int mouseX, int mouseY, float partialTick) {
 		gui.fill(0, 0, this.width, this.height, 0xD0101010);
-
+		super.render(gui, mouseX, mouseY, partialTick);
 		int cx = this.width / 2;
 		gui.drawCenteredString(this.font, this.title, cx, 12, 0xFFFFFFFF);
 		gui.drawCenteredString(this.font, status, cx, 120, 0xFFFFFFAA);
-
 		var quote = CertificationClientHandler.getPendingQuote();
 		if (quote != null) {
+			// Info panel: fixed timeout/HP from the spell definition, final cast
+			// duration of the certified item (reward curve) and the cost breakdown.
 			Component durationLine = Component.translatable("youkaishomecoming.cert.screen.summary",
 					quote.durationTicks(), quote.spellHp(), quote.rewardDurationTicks(),
 					String.format(Locale.ROOT, "%.2f", quote.durationTicks() <= 0 ? 0.0
@@ -100,32 +181,35 @@ public class CertificationScreen extends Screen {
 					Math.max(0, quote.ordinaryNodes() - quote.freeNodeCount()), quote.nodeCostUnits(),
 					quote.experimentalNodes(), quote.operatorOnlyNodes());
 			Component performanceLine = Component.translatable("youkaishomecoming.cert.screen.performance",
-					quote.maxSpawnPerTick(), quote.maxSpawnBudget(),
-					quote.peakAliveUpperBound(), quote.maxPeakBudget(),
-					quote.projectileTicks(), quote.maxProjectileTicksBudget(),
-					quote.hookExecutionUpperBound(), quote.maxHookExecutionsBudget());
-
-			int ty = this.height - 84;
-			gui.drawString(this.font, durationLine, cx - 180, ty, 0xFFFFFFFF);
-			ty += 14;
-			gui.drawString(this.font, costLine, cx - 180, ty, 0xFFFFFFFF);
-			ty += 14;
-			gui.drawString(this.font, nodeLine, cx - 180, ty, 0xFFFFFFFF);
-			ty += 14;
-			gui.drawString(this.font, performanceLine, cx - 180, ty, 0xFFFFFFFF);
+					formatBudget(quote.maxSpawnPerTick()), formatBudget(quote.maxSpawnBudget()),
+					formatBudget(quote.peakAliveUpperBound()), formatBudget(quote.maxPeakBudget()));
+			Component workLine = Component.translatable("youkaishomecoming.cert.screen.performance_work",
+					formatBudget(quote.projectileTicks()), formatBudget(quote.maxProjectileTicksBudget()),
+					formatBudget(quote.hookExecutionUpperBound()), formatBudget(quote.maxHookExecutionsBudget()));
+			SpellAnalysisLimits globalLimits = SpellAnalysisLimits.certification();
+			double multiplier = YHModConfig.COMMON.certificationBudgetMultiplier.get();
+			Component budgetLine = Component.translatable("youkaishomecoming.cert.screen.budget_scale",
+					String.format(Locale.ROOT, "%.2fx", multiplier),
+					formatBudget(globalLimits.maxSpawnPerTick()), formatBudget(globalLimits.maxPeakAlive()),
+					formatBudget(globalLimits.maxProjectileTicks()), formatBudget(globalLimits.maxHookExecutions()));
+			gui.drawCenteredString(this.font, durationLine, cx, 140, 0xFFA0FFA0);
+			gui.drawCenteredString(this.font, costLine, cx, 152, 0xFFA0FFA0);
+			gui.drawCenteredString(this.font, nodeLine, cx, 164, 0xFFFFD36B);
+			gui.drawCenteredString(this.font, performanceLine, cx, 176, 0xFF9DECF9);
+			gui.drawCenteredString(this.font, workLine, cx, 188, 0xFF9DECF9);
+			gui.drawCenteredString(this.font, budgetLine, cx, 200, 0xFFB7C9FF);
 		}
-
-		super.render(gui, mouseX, mouseY, partialTick);
 	}
 
-	private static long xpLevels(long costUnits) {
-		return Math.round(costUnits / 100.0);
+	private static String formatBudget(long value) {
+		if (value >= 1_000_000_000L) return String.format(Locale.ROOT, "%.2fB", value / 1_000_000_000.0);
+		if (value >= 1_000_000L) return String.format(Locale.ROOT, "%.2fM", value / 1_000_000.0);
+		if (value >= 1_000L) return String.format(Locale.ROOT, "%.2fK", value / 1_000.0);
+		return Long.toString(value);
 	}
 
-	@Override
-	public void onClose() {
-		if (this.minecraft != null) {
-			this.minecraft.setScreen(parentScreen);
-		}
+	/** Rough XP-level conversion at the default experience rate (20 units per level). */
+	private static long xpLevels(long units) {
+		return Math.max(0, (units + 19) / 20);
 	}
 }

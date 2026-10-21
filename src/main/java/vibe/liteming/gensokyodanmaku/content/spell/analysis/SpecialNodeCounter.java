@@ -457,7 +457,8 @@ public final class SpecialNodeCounter {
 	}
 
 	private static boolean isExperimentalShape(dev.xkmc.danmakuapi.api.DanmakuBullet bullet) {
-		return bullet instanceof vibe.liteming.gensokyodanmaku.init.registrate.GDMBullets.Shape
+		return bullet instanceof vibe.liteming.gensokyodanmaku.init.registrate.GDMBullets.Shape shape
+				&& shape != vibe.liteming.gensokyodanmaku.init.registrate.GDMBullets.Shape.YINYANG_2D
 				|| bullet == dev.xkmc.danmakuapi.init.registrate.DanmakuItems.Bullet.BUTTERFLY;
 	}
 

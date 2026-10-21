@@ -55,13 +55,17 @@ public class ItemLaserRenderer<T extends ItemLaserEntity> extends EntityRenderer
 	}
 
 	public void render(T e, float yaw, float pTick, PoseStack pose, MultiBufferSource buffer, int light) {
-		render(e, pTick, pose);
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmProjectileRenderBridge.withBuffer(buffer, () -> render(e, pTick, pose));
 	}
 
 	@Override
 	public void render(T e, float pTick, PoseStack pose) {
 		if (!(e.getItem().getItem() instanceof LaserItem danmaku)) return;
 		if (e.tickCount < 2) return;
+		// YH keeps the beam and adds the optional model at its origin.
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmProjectileRenderBridge.render(e, pTick, pose,
+				vibe.liteming.gensokyodanmaku.compat.ysm.YsmProjectileRenderBridge.buffer(),
+				net.minecraft.client.renderer.LightTexture.FULL_BRIGHT, fading(e));
 		pose.pushPose();
 		float scale = e.percentOpen(pTick);
 		Vec3 oldDir = Vec3.directionFromRotation(e.xRotO, e.yRotO);

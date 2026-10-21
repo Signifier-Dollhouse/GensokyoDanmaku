@@ -1,0 +1,16 @@
+{
+  "type": "gensokyo_danmaku:spell_draft",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "gensokyo_danmaku:dynamic_spell"
+    },
+    {
+      "item": "gensokyo_danmaku:timeout_spell_aura"
+    }
+  ],
+  "result": {
+    "id": "gensokyo_danmaku:dynamic_spell",
+    "count": 1
+  }
+}

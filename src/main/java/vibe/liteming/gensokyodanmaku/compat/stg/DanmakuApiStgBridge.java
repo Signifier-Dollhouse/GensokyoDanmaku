@@ -24,13 +24,18 @@ public final class DanmakuApiStgBridge {
 		Entity owner = danmaku.self().getOwner();
 
 		if (living instanceof ServerPlayer player) {
-			// Rejected contacts must not fall back to vanilla health damage.
-			if (owner instanceof LivingEntity attacker && attacker != player && attacker.level() == player.level()) {
+			if (owner instanceof LivingEntity attacker && attacker != player && attacker.level() == player.level()
+					&& !attacker.isAlliedTo(player)
+					&& vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper.canReceiveDanmaku(player)) {
 				GrazeCapability capability = GrazeCapability.HOLDER.get(player);
 				if (capability.prepareDanmakuHitContext(attacker)) {
 					// These are loose API shots, not player spell-card projectiles.
 					capability.performDanmakuHit(attacker, danmaku.damage(player));
 					if (attacker instanceof IYoukaiEntity youkai) youkai.onDanmakuHit(player, danmaku);
+				} else {
+					// YH keeps ordinary HP damage for contacts outside STG, notably
+					// manual-mode PvP against an opponent without a spell card.
+					DanmakuDamagePolicy.hurt(danmaku, player);
 				}
 			}
 			return true;

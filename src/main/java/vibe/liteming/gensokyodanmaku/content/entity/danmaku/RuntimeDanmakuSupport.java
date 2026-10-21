@@ -28,17 +28,22 @@ public final class RuntimeDanmakuSupport {
 			if (projectile instanceof IDanmakuEntity dan) dan.hurtTarget(hit);
 			return;
 		}
-		if (target instanceof ServerPlayer player && owner instanceof LivingEntity source
-				&& source != player) {
-			// A player hit is always resolved by the STG state machine. Falling back to
-			// IDanmakuEntity.hurtTarget here bypasses life/bomb/power, invulnerability,
-			// spell bars and combat-session setup when the context is not eligible.
+		if (target instanceof ServerPlayer player) {
+			if (!(owner instanceof LivingEntity source) || source == player
+					|| source.level() != player.level() || source.isAlliedTo(player)
+					|| !vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper.canReceiveDanmaku(player)) return;
+			// YH resolves STG resources first. In manual mode an unarmed opponent
+			// remains outside STG and receives ordinary health damage instead.
 			GrazeCapability cap = GrazeCapability.HOLDER.get(player);
 			if (cap.prepareDanmakuHitContext(source)) {
 				cap.performDanmakuHit(source,
 						projectile instanceof IDanmakuEntity dan ? dan.damage(target) : 0,
 						projectile instanceof RuntimeDanmakuBulletEntity bullet && bullet.isPlayerSpellProjectile()
 								|| projectile instanceof RuntimeDanmakuLaserEntity laser && laser.isPlayerSpellProjectile());
+				if (source instanceof dev.xkmc.danmakuapi.api.IYoukaiEntity youkai
+						&& projectile instanceof IDanmakuEntity dan) youkai.onDanmakuHit(player, dan);
+			} else if (projectile instanceof IDanmakuEntity dan) {
+				DanmakuDamagePolicy.hurt(dan, player);
 			}
 			return;
 		}

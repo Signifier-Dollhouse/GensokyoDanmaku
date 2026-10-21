@@ -54,6 +54,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 	// A one-shot CONTINUE remains authoritative on subsequent overlap ticks.
 	private boolean hitCallbackContinues;
 	private boolean projectionDirty;
+	@SerialField private int configuredLifetime;
 	@SerialField private double wallDistance = -1;
 	@SerialField private ProjectileVisualScale visualScale = new ProjectileVisualScale();
 	@SerialField private ProjectileModel ysmProjectile = new ProjectileModel();
@@ -146,6 +147,10 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 
 	public RuntimeDanmakuLaserEntity(EntityType<? extends ItemLaserEntity> type, Level level) { super(type, level); }
 	public RuntimeDanmakuLaserEntity(EntityType<? extends ItemLaserEntity> type, LivingEntity owner, Level level) { super(type, owner, level); }
+	@Override public void setup(float damage, int life, float length, boolean bypassWall, Vec3 initVec) {
+		configuredLifetime = life;
+		super.setup(damage, life, length, bypassWall, initVec);
+	}
 
 	@Override
 	public void readSpawnData(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
@@ -168,6 +173,11 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 		return !level().isClientSide() && blockCollision && super.checkBlockHit();
 	}
 	@Override public boolean checkEntityHit() { return entityCollision && super.checkEntityHit(); }
+	public void configureCollision(boolean collideBlocks, boolean collideEntities) {
+		setup(damage, configuredLifetime, (float) getLength(), !collideBlocks, getDeltaMovement());
+		blockCollision = collideBlocks;
+		entityCollision = collideEntities;
+	}
 
 	private Entity ignoredEmitter;
     public void ignoreEmitter(Entity entity) { ignoredEmitter = entity; }

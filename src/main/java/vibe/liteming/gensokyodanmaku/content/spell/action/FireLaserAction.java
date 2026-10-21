@@ -313,6 +313,11 @@ public record FireLaserAction(
 		}
 		DanmakuEntityHelper.getOrCreate(laser).hitBehaviorEntity = hitBehaviorEntity;
 		DanmakuEntityHelper.getOrCreate(laser).hitBehaviorBlock = hitBehaviorBlock;
+		if (laser instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity runtimeLaser) {
+			boolean collideBlocks = onHitBlock.filter(actions -> !actions.isEmpty()).isPresent()
+					|| hitBehaviorBlock != HitBehavior.CONTINUE;
+			runtimeLaser.configureCollision(collideBlocks, true);
+		}
 		laser.setupTime(setupPrepare, setupStart, life, setupEnd);
 		// Delayed mover: prepare → slow expand → full speed (spawn-relative, skip init)
 		if (delayedV0.isPresent() && delayedV1.isPresent()) {

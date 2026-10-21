@@ -262,6 +262,11 @@ public record FireDanmakuAction(
 		}
 		DanmakuEntityHelper.getOrCreate(danmaku).hitBehaviorEntity = hitBehaviorEntity;
 		DanmakuEntityHelper.getOrCreate(danmaku).hitBehaviorBlock = hitBehaviorBlock;
+		if (danmaku instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity runtimeBullet) {
+			boolean collideBlocks = onHitBlock.filter(actions -> !actions.isEmpty()).isPresent()
+					|| hitBehaviorBlock != HitBehavior.CONTINUE;
+			runtimeBullet.configureCollision(collideBlocks, true);
+		}
 		holder.shoot(danmaku);
 	}
 

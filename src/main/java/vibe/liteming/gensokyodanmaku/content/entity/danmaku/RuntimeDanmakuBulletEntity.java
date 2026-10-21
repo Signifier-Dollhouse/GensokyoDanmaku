@@ -167,6 +167,9 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	}
 
 	public boolean isHolding() { return mover instanceof HitHoldMover; }
+	public void configureCollision(boolean collideBlocks, boolean collideEntities) {
+		setup(damage, lifetime(), !collideBlocks, !collideEntities, getDeltaMovement());
+	}
 	public int currentBounces() { return currentBounces; }
 	public void extendLifetimeForHold(int ticks) {
 		extendedLifetime = (int) Math.min(Integer.MAX_VALUE - 1L,

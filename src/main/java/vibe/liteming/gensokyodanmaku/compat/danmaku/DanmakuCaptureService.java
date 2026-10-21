@@ -19,9 +19,11 @@ import vibe.liteming.gensokyodanmaku.content.spell.replica.SpellReplicaService;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRegistry;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.MobSpellDriver;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.MobSpellManager;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 
 /** Server-side danmaku capture transaction, independent of optional camera mods. */
@@ -42,8 +44,19 @@ public final class DanmakuCaptureService {
             if (capture.size() >= limit()) return capture;
         }
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, box, e -> e != player)) {
+            if (entity instanceof SpellCertificationEntity certification) {
+                capture.scan(certification, certification, certification.getSpellDefinitionId(), certification.captureSnapshot());
+            }
             MobSpellDriver driver = MobSpellManager.getDriver(entity);
-            if (driver != null) capture.scan(driver, entity, driver.getSpellDefinitionId(), driver.captureSnapshot());
+            if (driver != null && !(entity instanceof SpellCertificationEntity)) {
+                capture.scan(driver, entity, driver.getSpellDefinitionId(), driver.captureSnapshot());
+            }
+            if (capture.size() >= limit()) return capture;
+        }
+        for (SimplifiedProjectile projectile : level.getEntitiesOfClass(SimplifiedProjectile.class, box,
+                projectile -> projectile.getOwner() != player)) {
+            capture.scan(projectile, projectile.getOwner() instanceof LivingEntity living ? living : null,
+                    null, List.of(projectile));
             if (capture.size() >= limit()) return capture;
         }
         return capture;
@@ -55,7 +68,7 @@ public final class DanmakuCaptureService {
         var erasedSources = new java.util.HashMap<ResourceLocation, Integer>();
         for (Candidate candidate : capture.candidates) {
             if (!candidate.projectile.isValid()) continue;
-            boolean removed = erase(candidate.owner, candidate.projectile);
+            boolean removed = erase(capture.player, candidate.owner, candidate.projectile);
             if (removed) {
                 erased++;
                 if (candidate.source != null) erasedSources.merge(candidate.source, 1, Integer::sum);
@@ -79,13 +92,15 @@ public final class DanmakuCaptureService {
         private final ServerPlayer player;
         private final Frustum frustum;
         private final List<Candidate> candidates = new ArrayList<>();
+        private final IdentityHashMap<SimplifiedProjectile, Boolean> seen = new IdentityHashMap<>();
         private Capture(ServerPlayer player, Frustum frustum) { this.player = player; this.frustum = frustum; }
         private void scan(LivingEntity host, ResourceLocation source, VirtualDanmakuHolder holder) {
             scan(host, host, source, holder.snapshot());
         }
         private void scan(Object owner, LivingEntity host, ResourceLocation source, List<SimplifiedProjectile> projectiles) {
             for (SimplifiedProjectile projectile : projectiles) {
-                if (candidates.size() >= limit() || !projectile.isValid() || projectile.getOwner() == player
+                if (candidates.size() >= limit() || !projectile.isValid() || seen.put(projectile, Boolean.TRUE) != null
+                        || projectile.getOwner() == player
                         || !frustum.contains(projectile.position())) continue;
                 candidates.add(new Candidate(owner, host, projectile, source));
             }
@@ -95,10 +110,15 @@ public final class DanmakuCaptureService {
 
     private record Candidate(Object owner, LivingEntity host, SimplifiedProjectile projectile, ResourceLocation source) {}
 
-    private static boolean erase(Object host, SimplifiedProjectile projectile) {
+    private static boolean erase(ServerPlayer player, Object host, SimplifiedProjectile projectile) {
         if (host instanceof DanmakuProxyEntity proxy) return proxy.eraseDanmaku(projectile);
         if (host instanceof EntitySpellProxyEntity proxy) return proxy.eraseDanmaku(projectile);
         if (host instanceof MobSpellDriver driver) return driver.eraseCaptured(projectile);
+        if (host instanceof SpellCertificationEntity certification) return certification.eraseCaptured(projectile);
+        if (host instanceof SimplifiedProjectile entity) {
+            entity.erase(player);
+            return !entity.isValid();
+        }
         return false;
     }
 

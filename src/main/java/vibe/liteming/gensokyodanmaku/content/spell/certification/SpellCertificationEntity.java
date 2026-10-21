@@ -140,6 +140,21 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 		return new DanmakuHolderShim(this);
 	}
 
+	/** Snapshot used by server-side danmaku integrations such as camera capture. */
+	public java.util.List<SimplifiedProjectile> captureSnapshot() {
+		return danmakuHolder.snapshot();
+	}
+
+	/** Erases one projectile selected from a previously captured frame. */
+	public boolean eraseCaptured(SimplifiedProjectile projectile) {
+		return danmakuHolder.eraseProjectile(this, projectile, true);
+	}
+
+	@Nullable
+	public net.minecraft.resources.ResourceLocation getSpellDefinitionId() {
+		return spellRuntime == null ? null : spellRuntime.getDefinition().id;
+	}
+
 	public void beginDanmakuDefeat() {
 		if (level().isClientSide()) return;
 		defeatPhase = YsmPresentationSignals.Trigger.DEFEAT;

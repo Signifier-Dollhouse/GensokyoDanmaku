@@ -3,7 +3,7 @@ import dev.xkmc.danmakuapi.api.DanmakuBullet;
 import dev.xkmc.danmakuapi.init.registrate.DanmakuItems;
 import dev.xkmc.danmakuapi.api.DanmakuLaser;
 import dev.xkmc.danmakuapi.content.spell.mover.PolarMover;
-import dev.xkmc.danmakuapi.content.spell.mover.AttachedMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.AttachedMover;
 import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 import dev.xkmc.danmakuapi.content.spell.spellcard.SpellCard;

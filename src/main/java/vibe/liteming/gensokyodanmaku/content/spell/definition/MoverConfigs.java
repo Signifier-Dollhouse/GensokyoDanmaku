@@ -1,7 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.spell.definition;
 import dev.xkmc.danmakuapi.content.spell.mover.RectMover;
 import dev.xkmc.danmakuapi.content.spell.mover.PolarMover;
-import dev.xkmc.danmakuapi.content.spell.mover.AttachedMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.AttachedMover;
 import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 import dev.xkmc.danmakuapi.content.spell.mover.DanmakuMover;
@@ -337,7 +337,7 @@ public class MoverConfigs {
 		public DanmakuMover create(Vec3 origin, Vec3 velocity, Vec3 baseDirection, Vec3 targetPos, Vec3 casterPos) {
 			// All segments share the same origin, velocity, and baseDirection.
 			// Each sub-mover receives (global tick - segment start) as its local tick via CompositeMover.
-			// Position continuity is achieved by the mover parameters themselves (not by chaining pos/vel).
+			// Target-position segments inherit the accumulated displacement of preceding segments.
 			var composite = new CompositeMover();
 			for (var seg : segments) {
 				composite.add(getTicks(seg.duration, null), seg.mover.create(origin, velocity, baseDirection, targetPos, casterPos));

@@ -45,6 +45,9 @@ var shooter=new Shooter();shooter.setYRot(42);shooter.setPos(new Vec3(1,2,3));
 var adapter=new dev.xkmc.danmakuapi.api.IDanmakuEntity(){public dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile self(){return null;}public TraceableEntity asTraceable(){return shooter;}};
 var info=new MoverInfo(1,shooter.position(),Vec3.ZERO,adapter);
 check(MoverOwner.entity(info)==shooter,"living shooter context lost");
+var locked=new AttachedMover();
+check(locked.move(info).vec().equals(Vec3.ZERO),"ownerless attached mover moved");
+check(Math.abs(Math.toDegrees(locked.move(info).rot().y)-42)<0.001,"attached mover lost shooter rotation");
 var attached=new AttachedFreeRotMover();var free=attached.move(info);
 check(Math.abs(Math.toDegrees(free.rot().y)-42)<0.001,"ownerless shooter rotation lost");
 check(free.vec().equals(Vec3.ZERO),"ownerless shooter moved");
@@ -67,20 +70,22 @@ var homing=new HomingMover(new Vec3(0,0,1),1,180,0,target,Vec3.ZERO);
 var turn=homing.move(info);check(turn.vec().x>0.99,"living shooter homing target was not refreshed");
 target.setPos(new Vec3(1,2,30));check(homing.move(info).vec().z>0.99,"moving target cache did not refresh");
 var owner=new LivingEntity();owner.setPos(new Vec3(5,7,9));shooter.owner=owner;
+check(locked.pos(info).equals(owner.position().add(0,owner.getBbHeight()/2,0)),"attached ignored ordinary living owner");
+check(Math.abs(Math.toDegrees(locked.move(info).rot().y)-42)<0.001,"attached changed shot rotation to owner facing");
 check(attached.pos(info).equals(owner.position().add(0,owner.getBbHeight()/2,0)),"living owner center differs from YH");
 var formula=new TranslateMover(Vec3.ZERO,"casterX","casterY","casterZ",Vec3.ZERO,Vec3.ZERO);
 check(formula.pos(info).equals(attached.pos(info)),"translate uses owner feet instead of center");
-shooter.owner=new Holder();check(formula.pos(info).equals(new Vec3(4,8,12)),"formula ignored holder center");
+shooter.owner=new Holder();check(locked.pos(info).equals(new Vec3(4,8,12)),"attached ignored holder center");check(formula.pos(info).equals(new Vec3(4,8,12)),"formula ignored holder center");
 check(attached.pos(info).equals(new Vec3(4,8,12)),"attached ignored holder center");
 shooter.owner=null;check(formula.pos(info).equals(Vec3.ZERO),"missing owner did not preserve spawn snapshot");
-System.out.println("PASS: living shooter context, ownerless rotation, living/holder centers and formula fallback");}}
+System.out.println("PASS: attached/freerot living owners, preserved rotation, composite/layered boundaries, homing and formula fallback");}}
 """
 repo=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix="gd-mover-owner-") as directory:
  root=Path(directory);files=[]
  for name,source in sources.items():
   path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(source,encoding="utf-8");files.append(str(path))
- for name in ["MoverOwner","AttachedFreeRotMover","TranslateMover","FormulaExpr","HomingMover","CompositeMover","LayeredMover","FixedDirMover"]:
+ for name in ["MoverOwner","AttachedMover","AttachedFreeRotMover","TranslateMover","FormulaExpr","HomingMover","CompositeMover","LayeredMover","FixedDirMover"]:
   files.append(str(repo/("src/main/java/"+PREFIX+"content/spell/mover/"+name+".java")))
  files.append(str(repo/("src/main/java/"+PREFIX+"mixin/TargetPosMoverMixin.java")))
  subprocess.run(["javac","-encoding","UTF-8","-d",str(root/"classes"),*files],check=True)

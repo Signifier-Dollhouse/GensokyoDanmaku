@@ -1,7 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.spell.player;
 import dev.xkmc.danmakuapi.init.registrate.DanmakuItems;
 import dev.xkmc.danmakuapi.api.DanmakuLaser;
-import dev.xkmc.danmakuapi.content.spell.mover.AttachedMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.AttachedMover;
 
 import dev.xkmc.l2library.content.raytrace.RayTraceUtil;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;

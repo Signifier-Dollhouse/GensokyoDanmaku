@@ -1,6 +1,8 @@
 package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 
 import dev.xkmc.danmakuapi.content.entity.ItemLaserEntity;
+import dev.xkmc.danmakuapi.content.spell.mover.*;
+import dev.xkmc.fastprojectileapi.entity.ProjectileMovement;
 import dev.xkmc.fastprojectileapi.collision.LaserHitHelper;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.l2serial.serialization.marker.SerialField;
@@ -53,6 +55,46 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 	@SerialField private ProjectileVisualScale visualScale = new ProjectileVisualScale();
 	@SerialField private ProjectileModel ysmProjectile = new ProjectileModel();
 	public ProjectileModel ysmProjectile() { return ysmProjectile; }
+
+	public Vec3 beamStart() {
+		return position().add(0, getBbHeight() / 2.0, 0);
+	}
+
+	public void setBeamStart(Vec3 start) {
+		setPos(start.subtract(0, getBbHeight() / 2.0, 0));
+	}
+
+	/** Seed absolute trajectories before spawn serialization, matching YH. */
+	public void initializeMoverAtSpawn() {
+		if (!(mover instanceof TargetPosMover targetMover)) return;
+		Vec3 velocity = getDeltaMovement();
+		Vec3 start = targetMover.pos(new MoverInfo(0, beamStart(), velocity, this));
+		setBeamStart(start);
+		ProjectileMovement first = targetMover.move(new MoverInfo(1, start, velocity, this));
+		setDeltaMovement(first.vec());
+		setXRot((float) Math.toDegrees(first.rot().x()));
+		setYRot((float) Math.toDegrees(first.rot().y()));
+		xRotO = getXRot();
+		yRotO = getYRot();
+	}
+
+	@Override
+	protected ProjectileMovement updateVelocity(Vec3 velocity, Vec3 position) {
+		if (mover == null) return new ProjectileMovement(velocity, rot());
+		return mover.move(new MoverInfo(tickCount,
+				position.add(0, getBbHeight() / 2.0, 0), velocity, this));
+	}
+
+	@Override
+	public void setDelayedMover(float v0, float v1, int prepare, int setup) {
+		Vec3 direction = getForward();
+		Vec3 start = beamStart();
+		var delayed = new CompositeMover();
+		delayed.add(prepare, new ZeroMover(direction, direction, prepare));
+		delayed.add(setup, new RectMover(start, direction.scale(v0), Vec3.ZERO));
+		delayed.add(life, new RectMover(start.add(direction.scale(v0 * setup)), direction.scale(v1), Vec3.ZERO));
+		mover = delayed;
+	}
 
 	public void setVisualScale(float scale) {
 		configureVisualScale(scale, null);

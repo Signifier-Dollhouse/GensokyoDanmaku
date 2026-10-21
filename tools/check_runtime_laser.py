@@ -143,6 +143,42 @@ SOURCES['dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java'] = SOURCES[
     'public boolean valid=true;', 'public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag){}public boolean valid=true;')
 
 
+# Use the dependency's actual trajectory evaluators; only Minecraft geometry is adapted.
+import zipfile
+with zipfile.ZipFile(Path(__file__).resolve().parents[1]/"libs/danmaku_api-3.0.5+7-sources.jar") as archive:
+    for name in ["DanmakuMover", "MoverInfo", "TargetPosMover", "RectMover", "CompositeMover", "ZeroMover"]:
+        path="dev/xkmc/danmakuapi/content/spell/mover/"+name+".java"
+        SOURCES[path]=archive.read(path).decode()
+SOURCES["dev/xkmc/danmakuapi/api/IDanmakuEntity.java"]="package dev.xkmc.danmakuapi.api;public interface IDanmakuEntity{dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile self();}"
+SOURCES["dev/xkmc/fastprojectileapi/entity/ProjectileMovement.java"]="""package dev.xkmc.fastprojectileapi.entity;
+import net.minecraft.world.phys.Vec3;public record ProjectileMovement(Vec3 vec,Vec3 rot){
+public static ProjectileMovement of(Vec3 v){return new ProjectileMovement(v,new Vec3(-Math.atan2(v.y,Math.hypot(v.x,v.z)),-Math.atan2(v.x,v.z),0));}}"""
+key="net/minecraft/world/phys/Vec3.java"
+SOURCES[key]=SOURCES[key].replace("public record Vec3(double x,double y,double z)","public class Vec3").replace(
+    "{public static final Vec3 ZERO", "{public final double x,y,z;public Vec3(double x,double y,double z){this.x=x;this.y=y;this.z=z;}public double x(){return x;}public double y(){return y;}public double z(){return z;}public boolean equals(Object o){return o instanceof Vec3 v && distanceTo(v)<1e-9;}public Vec3 subtract(Vec3 v){return subtract(v.x,v.y,v.z);}public double lengthSqr(){return x*x+y*y+z*z;}public static final Vec3 ZERO")
+key="net/minecraft/world/entity/Entity.java"
+SOURCES[key]=SOURCES[key].replace("public Vec3 getDeltaMovement(){return Vec3.ZERO;}","private Vec3 velocity=Vec3.ZERO;public Vec3 getDeltaMovement(){return velocity;}public void setDeltaMovement(Vec3 v){velocity=v;}")
+key="dev/xkmc/fastprojectileapi/entity/SimplifiedProjectile.java"
+SOURCES[key]=SOURCES[key].replace("protected void updateRotation", "public net.minecraft.world.phys.Vec3 rot(){return new net.minecraft.world.phys.Vec3(Math.toRadians(getXRot()),Math.toRadians(getYRot()),0);}protected void updateRotation")
+key="dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"
+SOURCES[key]=SOURCES[key].replace("SimplifiedProjectile{", "SimplifiedProjectile implements dev.xkmc.danmakuapi.api.IDanmakuEntity{public dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile self(){return this;}public int life=100;public dev.xkmc.danmakuapi.content.spell.mover.DanmakuMover mover;public void setDelayedMover(float a,float b,int c,int d){}protected dev.xkmc.fastprojectileapi.entity.ProjectileMovement updateVelocity(net.minecraft.world.phys.Vec3 v,net.minecraft.world.phys.Vec3 p){return null;}")
+SOURCES["CheckLaser.java"]=SOURCES["CheckLaser.java"].replace("var turning=new CheckLaser();", """
+var path=new CheckLaser();
+path.mover=new dev.xkmc.danmakuapi.content.spell.mover.TargetPosMover(){
+public Vec3 pos(dev.xkmc.danmakuapi.content.spell.mover.MoverInfo i){return new Vec3(10,5,2+i.tick());}};
+path.initializeMoverAtSpawn();
+check(path.beamStart().equals(new Vec3(10,5,2)),"absolute trajectory spawn anchor lost");
+check(path.getDeltaMovement().equals(new Vec3(0,0,1)),"first segment velocity not initialized");
+check(path.xRotO==path.getXRot() && path.yRotO==path.getYRot(),"initial rotation not synchronized");
+path.tickCount=1;
+check(path.updateVelocity(path.getDeltaMovement(),path.position()).vec().equals(new Vec3(0,0,1)),"mover sampled entity feet instead of beam start");
+var delayed=new CheckLaser();delayed.setBeamStart(new Vec3(2,8,3));delayed.setDelayedMover(0.25f,1,2,3);
+delayed.tickCount=3;
+check(delayed.updateVelocity(Vec3.ZERO,delayed.position()).vec().equals(new Vec3(0,0,0.25)),"delayed mover introduced vertical drift");
+System.out.println("PASS: absolute laser spawn, tangent velocity, initial rotation, beam-anchor movement and delayed trajectory");
+var turning=new CheckLaser();""")
+
+
 def main():
     repo=Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="gd-laser-") as directory:

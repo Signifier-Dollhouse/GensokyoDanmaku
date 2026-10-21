@@ -325,7 +325,9 @@ public record FireLaserAction(
 			laser.mover = moverConfig.create(ctx, originPos, dir, baseDir, targetPos, casterPos);
 			// Must happen after mover assignment and before shoot/network serialization:
 			// place the laser at the mover's pos(0) and seed rotation from pos(1) - pos(0).
-			// initializeMoverAtSpawn
+			if (laser instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity runtimeLaser) {
+				runtimeLaser.initializeMoverAtSpawn();
+			}
 		}
 		holder.shoot(laser);
 	}

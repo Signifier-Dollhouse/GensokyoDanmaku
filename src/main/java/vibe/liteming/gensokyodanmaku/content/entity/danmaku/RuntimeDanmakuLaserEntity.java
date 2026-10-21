@@ -202,7 +202,10 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 			refreshDimensions();
 			setPos(beamStart.subtract(0, getBbHeight() / 2.0, 0));
 		}
-		if (!level().isClientSide() && !erased && !isValid()) {
+		// The upstream laser processes its final lifetime tick (collision, trail,
+		// and callbacks) and expires in finishTick.  Checking isValid() here used
+		// to expire at the start of that tick, dropping the last hit and trail.
+		if (!level().isClientSide() && !erased && tickCount > life) {
 			if (!expiryHandled) RuntimeDanmakuSupport.runNaturalExpiry(this);
 			expiryHandled = true;
 			markErased(false);
@@ -222,6 +225,13 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 				for (var player : flight.grazed()) doGraze(player);
 				RuntimeDanmakuSupport.runTrailForFlight(this, flight.start(), flight.incoming(), flight.end(),
 						flight.hit().bhit() == null ? null : flight.hit().dst());
+			}
+			// Match YHBaseLaserEntity.finishTick: natural expiry follows the final
+			// collision and trail, and runs exactly once on the server.
+			if (!level().isClientSide() && !erased && tickCount >= life) {
+				if (!expiryHandled) RuntimeDanmakuSupport.runNaturalExpiry(this);
+				expiryHandled = true;
+				markErased(false);
 			}
 		} finally { inTick = false; flight.clearCollisionReferences(); }
 		if (!level().isClientSide() && projectionDirty && isAddedToLevel()

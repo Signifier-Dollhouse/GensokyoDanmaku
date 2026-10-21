@@ -59,9 +59,9 @@ PREFIX+"content/spell/runtime/DanmakuEntityHelper.java": """package vibe.litemin
 import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
 public class DanmakuEntityHelper{public static ProjectileData data;
 public static ProjectileData get(Object e){return data;}
-public static class Hook{public SpellHitContext.HitDisposition disposition;
-public boolean hasRuntimeContext(){return true;}public void executeBlockHit(SpellHitContext c){c.d=disposition;}
-public void executeEntityHit(SpellHitContext c){c.d=disposition;}}
+public static class Hook{public int calls;public SpellHitContext.HitDisposition disposition;
+public boolean hasRuntimeContext(){return true;}public void executeBlockHit(SpellHitContext c){calls++;c.d=disposition;}
+public void executeEntityHit(SpellHitContext c){calls++;c.d=disposition;}}
 public static class ProjectileData{public Hook onHitBlock,onHitEntity;public HitBehavior hitBehaviorBlock=HitBehavior.CONTINUE,hitBehaviorEntity=HitBehavior.CONTINUE;}}""",
 PREFIX+"content/entity/danmaku/RuntimeDanmakuSupport.java": """package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 public class RuntimeDanmakuSupport{public static int expiry,hits;
@@ -103,7 +103,25 @@ data.onHitBlock.disposition=SpellHitContext.HitDisposition.CONTINUE;
 var continuing=new CheckLaser();continuing.onHit(hit);
 check(continuing.isValid() && continuing.effectiveLength(0)==80 && !continuing.checkBlockHit(),"explicit continue clipped beam");
 var client=new CheckLaser();client.applyWallProjection(4);check(client.effectiveLength(0)==4,"client projection ignored");
-System.out.println("PASS: wall fallback clips instead of erasing; explicit discard/continue; expiry once; projection changes/clear");
+// Hook side effects fire once per beam, while damage remains per contact.
+data.onHitBlock=null;data.onHitEntity=new DanmakuEntityHelper.Hook();
+data.onHitEntity.disposition=SpellHitContext.HitDisposition.CONTINUE;
+data.hitBehaviorEntity=HitBehavior.DISCARD;
+var overlap=new LaserHitResult(wall,null,java.util.List.of(new EntityHitResult(),new EntityHitResult()));
+int beforeHits=RuntimeDanmakuSupport.hits;
+var sustained=new CheckLaser();sustained.onHit(overlap);sustained.onHit(overlap);
+check(sustained.isValid(),"remembered CONTINUE lost to fallback on repeated hit");
+check(data.onHitEntity.calls==1,"laser callback repeated across entities or ticks");
+check(RuntimeDanmakuSupport.hits-beforeHits==4,"callback gate suppressed sustained damage");
+data.onHitBlock=new DanmakuEntityHelper.Hook();data.onHitBlock.disposition=SpellHitContext.HitDisposition.UNRESOLVED;
+data.hitBehaviorBlock=HitBehavior.DISCARD;
+sustained.onHit(hit);check(data.onHitBlock.calls==0,"entity and block hooks used separate one-shot gates");
+check(Math.abs(sustained.effectiveLength(0)-10)<0.001,"entity CONTINUE suppressed wall fallback");
+var wallFirst=new CheckLaser();wallFirst.onHit(hit);wallFirst.onHit(hit);
+check(data.onHitBlock.calls==1,"unresolved wall hook repeated");
+data.onHitEntity.calls=0;data.hitBehaviorEntity=HitBehavior.CONTINUE;wallFirst.onHit(overlap);
+check(data.onHitEntity.calls==0,"wall and entity did not share callback gate");
+System.out.println("PASS: single callback per beam, sustained damage and remembered CONTINUE; wall fallback clips instead of erasing; explicit discard/continue; expiry once; projection changes/clear");
 }}""",
 }
 
@@ -135,7 +153,7 @@ def main():
             p.parent.mkdir(parents=True,exist_ok=True)
             p.write_text(source,encoding="utf-8")
             files.append(str(p))
-        for name in ["RuntimeDanmakuLaserEntity.java","LaserBlockHitEffect.java"]:
+        for name in ["RuntimeDanmakuLaserEntity.java","LaserBlockHitEffect.java","LaserHitCallbackGate.java"]:
             files.append(str(repo/("src/main/java/"+PREFIX+"content/entity/danmaku/"+name)))
         subprocess.run(["javac","-encoding","UTF-8","-d",str(root/"classes"),*files],check=True)
         subprocess.run(["java","-cp",str(root/"classes"),"CheckLaser"],check=True)

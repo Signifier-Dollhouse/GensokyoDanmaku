@@ -22,6 +22,9 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 	private boolean entityCollision = true;
 	private boolean erased;
 	private boolean expiryHandled;
+	private final LaserHitCallbackGate hitCallbackGate = new LaserHitCallbackGate();
+	// A one-shot CONTINUE remains authoritative on subsequent overlap ticks.
+	private boolean hitCallbackContinues;
 	private boolean projectionDirty;
 	@SerialField private double wallDistance = -1;
 	@SerialField private ProjectileVisualScale visualScale = new ProjectileVisualScale();
@@ -158,8 +161,12 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 			SpellHitContext context = SpellHitContext.laserHit(this, SpellHitContext.HitType.ENTITY,
 					start, getDeltaMovement(), movementStart, start, direction,
 					start, end, hit.dst(), entityHit.getLocation(), null, entityHit.getEntity());
-			if (data != null && data.onHitEntity != null && data.onHitEntity.hasRuntimeContext()) data.onHitEntity.executeEntityHit(context);
-			HitBehavior behavior = context.isTerminal() ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorEntity;
+			if (data != null && data.onHitEntity != null && data.onHitEntity.hasRuntimeContext()
+					&& hitCallbackGate.tryConsume()) {
+				data.onHitEntity.executeEntityHit(context);
+				if (context.disposition() == SpellHitContext.HitDisposition.CONTINUE) hitCallbackContinues = true;
+			}
+			HitBehavior behavior = context.isTerminal() || hitCallbackContinues ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorEntity;
 			if (context.disposition() == SpellHitContext.HitDisposition.DISCARD || behavior == HitBehavior.DISCARD) { markErased(false); return; }
 			if (context.disposition() == SpellHitContext.HitDisposition.EXPIRE || behavior == HitBehavior.EXPIRE) {
 				expireOnce(context, data);
@@ -173,7 +180,11 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 					start, end, hit.dst(), hit.bhit().getLocation(), new Vec3(
 							hit.bhit().getDirection().getNormal().getX(), hit.bhit().getDirection().getNormal().getY(),
 							hit.bhit().getDirection().getNormal().getZ()), null);
-			if (data != null && data.onHitBlock != null && data.onHitBlock.hasRuntimeContext()) data.onHitBlock.executeBlockHit(context);
+			if (data != null && data.onHitBlock != null && data.onHitBlock.hasRuntimeContext()
+					&& hitCallbackGate.tryConsume()) {
+				data.onHitBlock.executeBlockHit(context);
+				if (context.disposition() == SpellHitContext.HitDisposition.CONTINUE) hitCallbackContinues = true;
+			}
 			HitBehavior behavior = context.isTerminal() ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorBlock;
 			// An explicit callback disposition acts on the whole laser. The fallback
 			// wall policy instead clips the beam, matching the editor and upstream.

@@ -17,6 +17,8 @@ import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertificationClientHandler;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterItemDecorationsEvent;
@@ -30,6 +32,11 @@ public class ClientEventHandlers {
 
 	@EventBusSubscriber(modid = GensokyoDanmaku.MODID, value = Dist.CLIENT)
 	public static class ForgeBusEvents {
+
+		@SubscribeEvent
+		public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+			CertificationClientHandler.clear();
+		}
 
 		@SubscribeEvent
 		public static void onClientTick(ClientTickEvent.Post event) {

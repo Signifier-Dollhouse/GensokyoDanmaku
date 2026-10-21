@@ -1,6 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.spell.certification.network;
 
 import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationState;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -23,6 +24,15 @@ public final class CertificationClientHandler {
 			@Nullable String failReason,
 			boolean mine
 	) {
+		public ClientTrialState {
+			healthSegments = healthSegments == null ? new int[0] : healthSegments.clone();
+		}
+
+		@Override
+		public int[] healthSegments() {
+			return healthSegments.clone();
+		}
+
 		public boolean active() {
 			return state == CertificationState.PREPARE || state == CertificationState.ACTIVE;
 		}
@@ -32,7 +42,9 @@ public final class CertificationClientHandler {
 	private static final Map<Integer, Integer> RECEIVED_TICKS = new HashMap<>();
 	@Nullable private static ClientTrialState myState;
 	@Nullable private static CertificationQuoteToClient pendingQuote;
-	private static long lastResultTime;
+	private static final long TERMINAL_DISPLAY_MILLIS = 5_000;
+	private static long successDisplayUntil;
+	private static long failureDisplayUntil;
 
 	private CertificationClientHandler() {}
 
@@ -65,9 +77,19 @@ public final class CertificationClientHandler {
 		var player = Minecraft.getInstance().player;
 		RECEIVED_TICKS.put(entityId, player == null ? 0 : player.tickCount);
 		if (mine) {
+			boolean sameTrial = myState != null && myState.entityId() == entityId;
+			boolean wasSuccess = sameTrial && myState.state() == CertificationState.SUCCESS;
+			boolean wasFailure = sameTrial && isFailure(myState.state());
 			myState = clientState;
-			if (state == CertificationState.SUCCESS || state == CertificationState.FAILED || state == CertificationState.SYSTEM_ERROR) {
-				lastResultTime = System.currentTimeMillis();
+			if (state == CertificationState.SUCCESS && !wasSuccess) {
+				successDisplayUntil = Util.getMillis() + TERMINAL_DISPLAY_MILLIS;
+				failureDisplayUntil = 0;
+			} else if (isFailure(state) && !wasFailure) {
+				failureDisplayUntil = Util.getMillis() + TERMINAL_DISPLAY_MILLIS;
+				successDisplayUntil = 0;
+			} else if (state != CertificationState.SUCCESS) {
+				successDisplayUntil = 0;
+				if (!isFailure(state)) failureDisplayUntil = 0;
 			}
 		}
 	}
@@ -94,16 +116,24 @@ public final class CertificationClientHandler {
 	}
 
 	public static boolean shouldShowSuccess() {
-		return System.currentTimeMillis() - lastResultTime < 5000;
+		return myState != null && myState.state() == CertificationState.SUCCESS
+				&& Util.getMillis() < successDisplayUntil;
 	}
 
 	public static boolean shouldShowFailure() {
-		return System.currentTimeMillis() - lastResultTime < 5000;
+		return myState != null && isFailure(myState.state())
+				&& Util.getMillis() < failureDisplayUntil;
+	}
+
+	private static boolean isFailure(@Nullable CertificationState state) {
+		return state == CertificationState.FAILED || state == CertificationState.SYSTEM_ERROR;
 	}
 
 	public static void clear() {
 		STATES.clear();
 		RECEIVED_TICKS.clear();
+		successDisplayUntil = 0;
+		failureDisplayUntil = 0;
 		myState = null;
 		pendingQuote = null;
 	}

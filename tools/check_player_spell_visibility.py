@@ -19,14 +19,14 @@ def main():
         source = (ROOT / f"content/entity/danmaku/{name}.java").read_text(encoding="utf-8")
         assert "@SerialField private boolean playerSpellDamageRestricted;" in source
         assert "@SerialField private List<UUID> playerSpellTargets" in source
-        assert "&& !isHarmfulToPlayer(living.getUUID())) return false;" in source
+        assert "!isHarmfulToPlayer(living.getUUID())" in source
         methods = "\n".join(method(source, signature) for signature in (
             "public void restrictPlayerSpellDamage(", "public boolean isPlayerSpellProjectile()",
             "public boolean isHarmfulToPlayer("))
         methods = methods.replace("@Nullable ", "").replace(
             "vibe.liteming.gensokyodanmaku.content.capability.", "")
         classes.append(f"class {name} extends SimplifiedProjectile {{"
-                       "boolean playerSpellDamageRestricted;List<UUID> playerSpellTargets=new ArrayList<>();"
+                       "UUID playerSpellTargetId;boolean playerSpellDamageRestricted;List<UUID> playerSpellTargets=new ArrayList<>();"
                        + methods + "}")
     source = (ROOT / "content/client/DanmakuClientState.java").read_text(encoding="utf-8")
     projection = method(source, "public static boolean isFriendlyToLocalPlayer(")

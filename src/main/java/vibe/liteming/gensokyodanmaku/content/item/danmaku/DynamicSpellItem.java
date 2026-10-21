@@ -622,14 +622,6 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 			if (nonSpell) proxy.bindNonSpellBudget(getRank(stack));
 			sp.serverLevel().addFreshEntity(proxy);
 			SpellContainer.trackProxy(sp, proxy, cardKey);
-			// A manually declared player duel must establish the reciprocal STG
-			// relationship before the first projectile arrives. Otherwise the target
-			// correctly rejects the hit in manual-combat mode because no opponent
-			// session exists yet.
-			if (target instanceof ServerPlayer opponent && opponent != sp) {
-				GrazeCapability.HOLDER.get(sp).addPlayerOpponent(opponent);
-				GrazeCapability.HOLDER.get(opponent).addPlayerOpponent(sp);
-			}
 			if (lastSpell) {
 				GrazeCapability.HOLDER.get(sp).activateLastSpell();
 			}

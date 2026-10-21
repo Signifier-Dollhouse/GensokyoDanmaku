@@ -17,7 +17,15 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
+import dev.xkmc.danmakuapi.api.IYoukaiEntity;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuHostProxy;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost;
+import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.monster.Enemy;
+import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -241,11 +249,28 @@ public final class GrazeHelper {
 
 	public static PlayerDanmakuPolicy.TargetDisposition classifyPlayerSpellTarget(Class<?> entityClass, boolean playerHasTeam) {
 		return PlayerDanmakuPolicy.classifyTarget(
-				net.minecraft.world.entity.player.Player.class.isAssignableFrom(entityClass), playerHasTeam,
+				Player.class.isAssignableFrom(entityClass), playerHasTeam,
 				false,
-				false,
-				net.minecraft.world.entity.monster.Enemy.class.isAssignableFrom(entityClass),
-				net.minecraft.world.entity.NeutralMob.class.isAssignableFrom(entityClass));
+				IYoukaiEntity.class.isAssignableFrom(entityClass) || SpellRuntimeHost.class.isAssignableFrom(entityClass),
+				Enemy.class.isAssignableFrom(entityClass),
+				NeutralMob.class.isAssignableFrom(entityClass));
+	}
+
+	/** Original YH collateral-target policy for player spells without an explicit lock. */
+	public static boolean isUntargetedPlayerSpellTarget(Player player, @Nullable LivingEntity target) {
+		if (target == null || target == player || !target.isAlive() || target.level() != player.level()
+				|| player.isAlliedTo(target) || target instanceof DanmakuHostProxy) return false;
+		if (target instanceof ShooterEntity shooter) {
+			var owner = shooter.getOwner();
+			return owner != player && (owner == null || !player.isAlliedTo(owner));
+		}
+		var disposition = classifyPlayerSpellTarget(target.getClass(),
+				target instanceof Player candidate && candidate.getTeam() != null);
+		boolean engaged = (target instanceof IYoukaiEntity || target instanceof SpellRuntimeHost)
+				&& GrazeCapability.HOLDER.get(player).isInSession(target.getUUID());
+		if (!engaged && target instanceof IYoukaiEntity youkai) engaged = youkai.isTarget(player);
+		if (!engaged && target instanceof Mob mob) engaged = mob.getTarget() == player;
+		return PlayerDanmakuPolicy.isUntargetedTarget(disposition, engaged);
 	}
 
 	public record GrazeToClient(int type) implements SerialPacketBase<GrazeToClient> {
@@ -334,11 +359,69 @@ public final class GrazeHelper {
 		return false;
 	}
 
+	@Nullable
+	public static LivingEntity getTarget(Player player) {
+		return GrazeCapability.HOLDER.get(player).findAny(player).orElse(null);
+	}
+
+	@Nullable
 	public static LivingEntity resolveSpellTarget(Player player) {
 		LivingEntity target = dev.xkmc.l2library.content.raytrace.RayTraceUtil.serverGetTarget(player);
-		if (target != null && target != player && target.isAlive() && target.level() == player.level() && !player.isAlliedTo(target)) {
+		if (isValidPlayerSpellTarget(player, target)) {
+			addSession(player, target);
 			return target;
 		}
-		return null;
+		target = getTarget(player);
+		return isValidPlayerSpellTarget(player, target) ? target : null;
+	}
+
+	public static boolean isValidPlayerSpellTarget(Player player, @Nullable LivingEntity target) {
+		if (target == null || target == player || !target.isAlive() || target.level() != player.level()
+				|| player.isAlliedTo(target) || target instanceof DanmakuHostProxy) return false;
+		if (target instanceof ShooterEntity shooter) {
+			var owner = shooter.getOwner();
+			return owner != player && (owner == null || !player.isAlliedTo(owner));
+		}
+		if (target instanceof IYoukaiEntity || target instanceof SpellRuntimeHost || target instanceof Player) return true;
+		if (target instanceof Enemy) return true;
+		return target instanceof Mob mob && mob.getTarget() == player;
+	}
+
+	/** Establish the original YH targeting session before the spell emits projectiles. */
+	public static void addSession(Player player, LivingEntity target) {
+		if (player.level().isClientSide() || !canReceiveDanmaku(player)) return;
+		var cap = GrazeCapability.HOLDER.get(player);
+		if (target instanceof DanmakuHostProxy) return;
+		if (target instanceof IYoukaiEntity || target instanceof SpellRuntimeHost) {
+			if (isManualCombatMode() && !cap.isInDanmakuCombat()) return;
+			if (!cap.isInSession(target.getUUID())) cap.initSession(target);
+			return;
+		}
+		if (target instanceof Player opponent) enterPvpSpellDuel(player, opponent);
+	}
+
+	/** YH manual/automatic PvP entry, shared by native and data-driven spell cards. */
+	public static void enterPvpSpellDuel(Player attacker, Player opponent) {
+		if (attacker.level().isClientSide()) return;
+		if (attacker == opponent || attacker.level() != opponent.level() || attacker.isAlliedTo(opponent)) return;
+		if (!canReceiveDanmaku(attacker) || !canReceiveDanmaku(opponent)) return;
+		var atkCap = GrazeCapability.HOLDER.get(attacker);
+		var defCap = GrazeCapability.HOLDER.get(opponent);
+		if (isManualCombatMode()) {
+			if (!atkCap.isForcedDanmakuCombat() && !hasSpellCard(attacker)) return;
+			if (!atkCap.isForcedDanmakuCombat()) atkCap.setForcedDanmakuCombat(true, false);
+			if (hasSpellCard(opponent) || defCap.isForcedDanmakuCombat()) {
+				if (!defCap.isForcedDanmakuCombat()) defCap.setForcedDanmakuCombat(true, false);
+				atkCap.addPlayerOpponent(opponent);
+				defCap.addPlayerOpponent(attacker);
+				defCap.sync();
+			}
+			atkCap.sync();
+			return;
+		}
+		atkCap.addPlayerOpponent(opponent);
+		defCap.addPlayerOpponent(attacker);
+		atkCap.sync();
+		defCap.sync();
 	}
 }

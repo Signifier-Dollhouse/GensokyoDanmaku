@@ -32,6 +32,7 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	@SerialField private boolean retainOwnerAfterRemoval;
 	/** Freeze eligible player targets when the spell projectile is emitted. */
 	@SerialField private boolean playerSpellDamageRestricted;
+	@SerialField @Nullable private UUID playerSpellTargetId;
 	@SerialField private List<UUID> playerSpellTargets = new ArrayList<>();
 	private Entity retainedOwner;
 
@@ -176,6 +177,7 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	public boolean isHolding() { return mover instanceof HitHoldMover; }
 	public void restrictPlayerSpellDamage(@Nullable LivingEntity target) {
 		playerSpellDamageRestricted = true;
+		playerSpellTargetId = target == null ? null : target.getUUID();
 		playerSpellTargets.clear();
 		if (getOwner() instanceof Player player) {
 			var capability = vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER.get(player);
@@ -287,8 +289,12 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 		if (owner instanceof Player player && target instanceof LivingEntity living) {
 			if (!vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
 					.get(player).canPlayerDanmakuHit(living)) return false;
-			if (playerSpellDamageRestricted && living instanceof Player
-					&& !isHarmfulToPlayer(living.getUUID())) return false;
+			if (playerSpellDamageRestricted) {
+				if (living instanceof Player && !isHarmfulToPlayer(living.getUUID())) return false;
+				if (!(living instanceof Player) && !living.getUUID().equals(playerSpellTargetId)
+						&& !vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper
+								.isUntargetedPlayerSpellTarget(player, living)) return false;
+			}
 		}
 		return true;
 	}

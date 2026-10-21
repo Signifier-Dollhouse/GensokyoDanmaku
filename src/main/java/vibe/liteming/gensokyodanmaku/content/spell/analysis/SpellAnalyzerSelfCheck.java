@@ -810,11 +810,11 @@ public final class SpellAnalyzerSelfCheck {
 			check("teamed players are hostile spell targets",
 					GrazeHelper.classifyPlayerSpellTarget(Player.class, true)
 							== PlayerDanmakuPolicy.TargetDisposition.HOSTILE);
-			check("marked small fairies are hostile spell targets",
+			check("ordinary enemies are hostile spell targets",
 					GrazeHelper.classifyPlayerSpellTarget(net.minecraft.world.entity.monster.Zombie.class, false)
 							== PlayerDanmakuPolicy.TargetDisposition.HOSTILE);
-			check("other YH characters are neutral spell targets",
-					GrazeHelper.classifyPlayerSpellTarget(net.minecraft.world.entity.monster.Zombie.class, false)
+			check("API youkai are neutral spell targets",
+					GrazeHelper.classifyPlayerSpellTarget(dev.xkmc.danmakuapi.api.IYoukaiEntity.class, false)
 							== PlayerDanmakuPolicy.TargetDisposition.NEUTRAL);
 			check("Endermen are hostile spell targets",
 					GrazeHelper.classifyPlayerSpellTarget(EnderMan.class, false)

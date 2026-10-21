@@ -114,6 +114,7 @@ record EntityHitResult(Entity getEntity,Vec3 getLocation) implements HitResult {
 record Normal(int getX,int getY,int getZ) {} record Direction(Normal getNormal) {}
 record BlockHitResult(Vec3 getLocation,Direction getDirection,HitResult.Type getType) implements HitResult {
  BlockHitResult(Vec3 pos,Direction dir){this(pos,dir,HitResult.Type.BLOCK);}}
+class GrazeHelper {static boolean isUntargetedPlayerSpellTarget(Player p,LivingEntity e){return true;}}
 class GrazeCapability {static final GrazeCapability HOLDER=new GrazeCapability();GrazeCapability get(Object p){return this;} boolean canPlayerDanmakuHit(Entity e){return true;}}
 enum HitBehavior {CONTINUE,DISCARD,EXPIRE}
 class DanmakuEntityHelper {

@@ -191,6 +191,7 @@ key="dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"
 SOURCES[key]=SOURCES[key].replace("public boolean valid=true;", "public float damage;public void setup(float damage,int life,float len,boolean wall,net.minecraft.world.phys.Vec3 vec){this.damage=damage;this.life=life;setDeltaMovement(vec);}public boolean valid=true;")
 key=PREFIX+"content/entity/danmaku/RuntimeDanmakuSupport.java"
 SOURCES[key]=SOURCES[key].replace("public static int expiry,hits;", "public static int expiry,hits;public static void runTrailForFlight(Object a,Object b,Object c,Object d,Object e){}")
+SOURCES[PREFIX+"content/capability/GrazeHelper.java"]="package vibe.liteming.gensokyodanmaku.content.capability;public class GrazeHelper{public static boolean isUntargetedPlayerSpellTarget(Object p,Object e){return true;}}"
 SOURCES[PREFIX+"content/entity/danmaku/LaserFlight.java"]="""package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 import net.minecraft.world.phys.Vec3;
 class LaserFlight {

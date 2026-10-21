@@ -154,6 +154,12 @@ public record ProjectileCallbackContext(
 	}
 
 	private static SourceMetadata metadata(@Nullable SimplifiedProjectile source) {
+		var data = source == null ? null : DanmakuEntityHelper.get(source);
+		if (data != null && data.callbackLifetime >= 0) {
+			double age = source.tickCount;
+			return new SourceMetadata(data.visualScale, data.callbackSpread, data.callbackLifetime,
+					age, Math.max(0.0, data.callbackLifetime - age), data.color);
+		}
 		if (source instanceof dev.xkmc.danmakuapi.content.entity.DanmakuBulletEntity danmaku) {
 			double lifetime = danmaku.lifetime();
 			double age = source.tickCount;

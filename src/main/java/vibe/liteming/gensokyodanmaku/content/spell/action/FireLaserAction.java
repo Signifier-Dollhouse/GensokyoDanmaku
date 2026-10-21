@@ -284,6 +284,7 @@ public record FireLaserAction(
 			ysmProjectile.ifPresent(runtimeLaser.ysmProjectile()::configure);
 		}
 		DanmakuEntityHelper.getOrCreate(laser).color = DanmakuColor.of(color);
+		DanmakuEntityHelper.getOrCreate(laser).callbackLifetime = life;
 		// Apply per-action damage type override
 		if (damageType.isPresent()) {
 			DanmakuEntityHelper.getOrCreate(laser).damageTypeOverride = damageType.get();

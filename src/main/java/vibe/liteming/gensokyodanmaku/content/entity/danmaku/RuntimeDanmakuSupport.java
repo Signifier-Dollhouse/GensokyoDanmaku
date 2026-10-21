@@ -88,8 +88,7 @@ final class RuntimeDanmakuSupport {
 		if (action == null || !action.hasRuntimeContext()) return;
 		Vec3 position = source.position();
 		Vec3 velocity = source.getDeltaMovement();
-		var callback = ProjectileCallbackContext.point(ProjectileCallbackContext.Kind.EXPIRY, source,
-				position, velocity, position, position, null, null, null);
+		var callback = flightCallback(ProjectileCallbackContext.Kind.EXPIRY, source, position, velocity, position);
 		action.execute(action.cachedHolder(), callback);
 	}
 
@@ -99,13 +98,29 @@ final class RuntimeDanmakuSupport {
 		DataDrivenTrailAction action = data == null ? null : data.onTrail;
 		if (action == null || !action.hasRuntimeContext()) return;
 		int interval = Math.max(1, data.trailInterval);
-		int age = source.tickCount + 1;
+		// ServerLevel and VirtualDanmakuHolder both advance age before tick().
+		int age = source.tickCount;
 		if (age <= 0 || age % interval != 0) return;
 		Vec3 position = source.position();
 		Vec3 velocity = source.getDeltaMovement();
-		Vec3 previous = new Vec3(source.xOld, source.yOld, source.zOld);
-		var callback = ProjectileCallbackContext.point(ProjectileCallbackContext.Kind.TRAIL, source,
-				position, velocity, position, position.add(velocity), null, null, null);
+		var callback = flightCallback(ProjectileCallbackContext.Kind.TRAIL, source,
+				position, velocity, position.add(velocity));
 		action.execute(action.cachedHolder(), callback);
+	}
+
+	private static ProjectileCallbackContext flightCallback(ProjectileCallbackContext.Kind kind,
+			SimplifiedProjectile source, Vec3 position, Vec3 velocity, Vec3 movementEnd) {
+		if (source instanceof RuntimeDanmakuLaserEntity laser) {
+			Vec3 anchor = position.add(0, laser.getBbHeight() / 2.0, 0);
+			Vec3 direction = laser.getForward();
+			Vec3 end = anchor.add(direction.scale(laser.getLength()));
+			Vec3 clipped = laser.wallDistance() < 0 ? end
+					: anchor.add(direction.scale(Math.min(laser.getLength(), laser.wallDistance())));
+			return ProjectileCallbackContext.laser(kind, source, anchor, velocity, anchor,
+					movementEnd.add(0, laser.getBbHeight() / 2.0, 0), direction, velocity.length(),
+					anchor, end, clipped, null, null, null);
+		}
+		return ProjectileCallbackContext.point(kind, source, position, velocity,
+				position, movementEnd, null, null, null);
 	}
 }

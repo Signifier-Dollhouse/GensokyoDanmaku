@@ -224,6 +224,8 @@ public record FireDanmakuAction(
 		// selected YH bullet remains the fallback when the model is unavailable,
 		// regardless of whether the bullet is the Cross/"custom" class.
 		DanmakuEntityHelper.getOrCreate(danmaku).color = resolvedColor;
+		DanmakuEntityHelper.getOrCreate(danmaku).callbackLifetime = life;
+		DanmakuEntityHelper.getOrCreate(danmaku).callbackSpread = resolvedSpread;
 		danmaku.setPos(originPos);
 		// Apply per-action damage type override
 		if (damageType.isPresent()) {

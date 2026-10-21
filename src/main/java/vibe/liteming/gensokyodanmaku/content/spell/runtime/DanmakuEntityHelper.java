@@ -18,6 +18,8 @@ public class DanmakuEntityHelper {
 		public float visualScale = 1.0f;
 		public NumberProvider visualScaleFunction;
 		public DanmakuColor color;
+		public double callbackLifetime = -1;
+		public double callbackSpread;
 		public DanmakuDamageType damageTypeOverride;
 		public DataDrivenTrailAction onTrail;
 		public int trailInterval = 1;

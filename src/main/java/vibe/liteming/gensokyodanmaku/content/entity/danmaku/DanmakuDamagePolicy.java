@@ -7,10 +7,10 @@ import net.minecraft.world.entity.player.Player;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 
 /** Vanilla damage types already bypass cooldown; this is the GD danmaku-only guard. */
-final class DanmakuDamagePolicy {
+public final class DanmakuDamagePolicy {
 	private DanmakuDamagePolicy() {}
 
-	static void hurt(IDanmakuEntity danmaku, LivingEntity target) {
+	public static void hurt(IDanmakuEntity danmaku, LivingEntity target) {
 		boolean protectedTarget = target instanceof Player || target instanceof IYoukaiEntity;
 		if ((protectedTarget || YHModConfig.COMMON.invulFrameForDanmaku.get())
 				&& target.hurtTime > 0 && target.getLastDamageSource() != null

@@ -97,6 +97,16 @@ public final class RuntimeDanmakuSupport {
 		runTrail(source);
 	}
 
+	static void runTrailForFlight(SimplifiedProjectile source, Vec3 start, Vec3 incoming, Vec3 end) {
+		if (source.level().isClientSide()) return;
+		var data = DanmakuEntityHelper.get(source);
+		var action = data == null ? null : data.onTrail;
+		if (action == null || !action.hasRuntimeContext() || source.tickCount <= 0
+				|| source.tickCount % Math.max(1, data.trailInterval) != 0) return;
+		action.execute(action.cachedHolder(), flightCallback(ProjectileCallbackContext.Kind.TRAIL,
+				source, start, incoming, end));
+	}
+
 	/** Explicit editor simulation path; live client projectiles never call this. */
 	public static void runPreviewTrailBeforeMove(SimplifiedProjectile source) {
 		if (!source.level().isClientSide()) return;

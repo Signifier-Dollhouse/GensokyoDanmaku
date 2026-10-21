@@ -66,6 +66,7 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	private Vec3 retargetPosition;
 	private boolean inTick, movedByHit;
 	private boolean erased, expiryInvoked;
+	private final BulletFlight flight = new BulletFlight();
 	private DanmakuMotionToClient.Reset pendingReset;
 
 	public RuntimeDanmakuBulletEntity(EntityType<? extends ItemBulletEntity> type, Level level) { super(type, level); }
@@ -74,13 +75,44 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	@Override
 	public void tick() {
 		if (visualScale.update(tickCount, random)) refreshDimensions();
-		if (!level().isClientSide() && isValid()) RuntimeDanmakuSupport.runTrailBeforeMove(this);
 		inTick = true;
 		movedByHit = false;
-		try { super.tick(); } finally { inTick = false; }
+		try {
+			// SimplifiedEntity's base tick, followed by YH's plan/trim/collect/apply/resolve order.
+			baseTick();
+			if (erased) return;
+			flight.collect(this, updateVelocity(getDeltaMovement(), position()));
+			setDeltaMovement(flight.movement().vec());
+			updateRotation(flight.movement().rot());
+			setPos(flight.start().add(flight.movement().vec()));
+			if (flight.blockHit() != null) onHitBlock(flight.blockHit());
+			if (!erased && !movedByHit && flight.entityHit() != null) onHitEntity(flight.entityHit());
+			if (!erased) {
+				for (var player : flight.grazed()) doGraze(player);
+				RuntimeDanmakuSupport.runTrailForFlight(this, flight.start(), flight.incoming(), flight.end());
+				finishFlightTick();
+			}
+		} finally { inTick = false; flight.clearCollisionReferences(); }
 		if (!level().isClientSide() && pendingReset != null && isAddedToLevel()
 				&& getOwner() instanceof LivingEntity host) {
 			DanmakuMotionToClient.send(host, java.util.List.of(this));
+		}
+	}
+
+	private void finishFlightTick() {
+		if (tickCount >= lifetime()) {
+			if (!level().isClientSide()) {
+				terminate();
+				markErased(false);
+			} else {
+				var owner = getOwner();
+				if (tickCount >= lifetime() + 10 || !retainOwnerAfterRemoval && (owner == null || !owner.isAlive()))
+					markErased(false);
+			}
+		} else if (level() instanceof net.minecraft.server.level.ServerLevel server
+				&& (!level().hasChunk(blockPosition().getX() >> 4, blockPosition().getZ() >> 4)
+				|| isAddedToLevel() && !dev.xkmc.fastprojectileapi.collision.EntityStorageHelper.isTicking(server, this))) {
+			markErased(false);
 		}
 	}
 
@@ -186,11 +218,6 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 		currentBounces = bounces;
 		resetMotion(pos, velocity, 0);
 	}
-	@Override protected void projectileMove() {
-		// BaseProjectile moves after onHit. A collision reset already placed us at
-		// the authoritative contact/resume point; do not integrate a second step.
-		if (!erased && !movedByHit) super.projectileMove();
-	}
 	@Override public void markErased(boolean kill) { erased = true; super.markErased(kill); }
 	@Override protected void terminate() {
 		if (erased || expiryInvoked) return;
@@ -243,9 +270,9 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 		RuntimeDanmakuSupport.hurtTarget(this, result);
 		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(this);
 		SpellHitContext context = RuntimeDanmakuSupport.context(this, SpellHitContext.HitType.ENTITY,
-				position(), result.getLocation(), position().add(getDeltaMovement()),
-				getDeltaMovement().normalize().scale(-1),
-				getDeltaMovement(), result.getEntity());
+				flightStart(), result.getLocation(), flightEnd(),
+				flightVelocity().normalize().scale(-1),
+				flightVelocity(), result.getEntity());
 		if (data != null && data.onHitEntity != null && data.onHitEntity.hasRuntimeContext()) {
 			data.onHitEntity.executeEntityHit(context);
 		}
@@ -257,13 +284,17 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 		if (level().isClientSide()) return;
 		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(this);
 		SpellHitContext context = RuntimeDanmakuSupport.context(this, SpellHitContext.HitType.BLOCK,
-				position(), result.getLocation(), position().add(getDeltaMovement()),
+				flightStart(), result.getLocation(), flightEnd(),
 				new net.minecraft.world.phys.Vec3(result.getDirection().getNormal().getX(),
 						result.getDirection().getNormal().getY(), result.getDirection().getNormal().getZ()),
-				getDeltaMovement(), null);
+				flightVelocity(), null);
 		if (data != null && data.onHitBlock != null && data.onHitBlock.hasRuntimeContext()) data.onHitBlock.executeBlockHit(context);
 		applyHitDisposition(context, data);
 	}
+
+	private Vec3 flightStart() { return inTick ? flight.start() : position(); }
+	private Vec3 flightEnd() { return inTick ? flight.end() : position().add(getDeltaMovement()); }
+	private Vec3 flightVelocity() { return inTick ? flight.incoming() : getDeltaMovement(); }
 
 	private void applyFallback(SpellHitContext context, DanmakuEntityHelper.ProjectileData data) {
 		HitBehavior behavior = data == null ? HitBehavior.CONTINUE

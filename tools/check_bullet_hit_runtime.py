@@ -17,6 +17,7 @@ def source(name):
                    'dev.xkmc.fastprojectileapi.entity.', 'net.minecraft.world.entity.',
                    'net.minecraft.world.phys.', 'net.minecraft.network.', 'net.minecraft.nbt.',
                    'net.minecraft.util.',
+                   'net.minecraft.server.level.', 'dev.xkmc.fastprojectileapi.collision.',
                    'vibe.liteming.gensokyodanmaku.content.spell.definition.'):
         s = s.replace(prefix, '')
     s = re.sub(r'(?m)^(?:package|import) .+;\s*', '', s)
@@ -26,6 +27,7 @@ def source(name):
 def main():
     production = '\n'.join(source(n) for n in (
         'content/entity/danmaku/RuntimeDanmakuBulletEntity.java',
+        'content/entity/danmaku/BulletFlight.java',
         'content/entity/danmaku/RetainedDanmakuOwner.java',
         'content/spell/runtime/SpellHitContext.java',
         'content/spell/physics/DanmakuBounceResolver.java',
@@ -43,8 +45,28 @@ class Vec3 {
  Vec3 subtract(Vec3 v){return add(v.scale(-1));} Vec3 scale(double s){return new Vec3(x*s,y*s,z*s);}
  double dot(Vec3 v){return x*v.x+y*v.y+z*v.z;} double lengthSqr(){return dot(this);}
  double length(){return Math.sqrt(lengthSqr());} Vec3 normalize(){return length()<1e-8?ZERO:scale(1/length());}
+ double distanceToSqr(Vec3 v){return subtract(v).lengthSqr();}
 }
-class Level { boolean client; boolean isClientSide(){return client;} }
+class Level { boolean client; BlockHitResult block;boolean loaded=true;
+ Vec3 rayStart,rayEnd;
+ boolean isClientSide(){return client;}boolean hasChunk(int x,int z){return loaded;}
+ BlockHitResult clip(ClipContext c){rayStart=c.start;rayEnd=c.end;return block==null?new BlockHitResult(c.end,null,HitResult.Type.MISS):block;}}
+class ServerLevel extends Level {final List<Entity> entities=new ArrayList<>();}
+record BlockPos(int getX,int getZ) {}
+class ClipContext {enum Block {COLLIDER}enum Fluid {NONE}final Vec3 start,end;
+ ClipContext(Vec3 s,Vec3 e,Block b,Fluid f,Object p){start=s;end=e;}}
+record AABB(Vec3 center,double radius){AABB expandTowards(Vec3 v){return this;}AABB inflate(double r){return this;}}
+interface IEntityCache {List<Entity> foreach(AABB b,java.util.function.Predicate<Entity> predicate);}
+class EntityStorageCache {static IEntityCache get(ServerLevel l){return (box,filter)->l.entities.stream().filter(filter).toList();}}
+interface EntityCachingUser {UserCache entityCache();LivingEntity self();}
+class UserCache {IEntityCache get(ServerLevel l,LivingEntity e){return EntityStorageCache.get(l);}}
+class EntityStorageHelper {static boolean isTicking(ServerLevel l,Entity e){return true;}}
+class ProjectileHitHelper {
+ static Vec3 checkHit(Entity e,AABB box,Vec3 start,Vec3 end){
+  Vec3 delta=end.subtract(start);double t=delta.lengthSqr()<1e-9?0:Math.max(0,Math.min(1,e.position().subtract(start).dot(delta)/delta.lengthSqr()));
+  Vec3 point=start.add(delta.scale(t));return point.distanceToSqr(box.center())<=box.radius()*box.radius()?point:null;
+ }
+}
 class Entity {
  Vec3 pos=Vec3.ZERO,vel=Vec3.ZERO; UUID uuid=UUID.randomUUID();
  Vec3 position(){return pos;} Vec3 getDeltaMovement(){return vel;} void setPos(Vec3 v){pos=v;}
@@ -69,6 +91,11 @@ abstract class DanmakuMover {abstract ProjectileMovement move(MoverInfo info);}
 class ItemBulletEntity extends SimplifiedProjectile {
  final Level level;Entity owner;int tickCount,life=10;float xOld,yOld,zOld;boolean valid=true;
  Object random=new Object();void refreshDimensions(){}float scale(){return 1;}
+ void baseTick(){} void updateRotation(Vec3 v){}BlockPos blockPosition(){return new BlockPos((int)pos.x,(int)pos.z);}
+ float getBbWidth(){return .1f;}float grazeRange(){return .1f;}
+ AABB getBoundingBox(){return new AABB(pos,.1);}AABB alterHitBox(Entity e,float radius,float graze){return new AABB(e.position(),radius+graze);}
+ void doGraze(Player p){}protected ProjectileMovement updateVelocity(Vec3 velocity,Vec3 position){return mover==null?ProjectileMovement.of(velocity):mover.move(new MoverInfo(tickCount,position,velocity,this));}
+ void onHit(HitResult hit){if(hit instanceof BlockHitResult b)onHitBlock(b);else if(hit instanceof EntityHitResult e)onHitEntity(e);}
  public void readSpawnData(RegistryFriendlyByteBuf b){}public void readAdditionalSaveData(CompoundTag t){}
  DanmakuMover mover;Runnable collision;int legacyExpiry;
  ItemBulletEntity(EntityType<?> t,Level l){level=l;} ItemBulletEntity(EntityType<?> t,LivingEntity o,Level l){this(t,l);owner=o;}
@@ -80,9 +107,11 @@ class ItemBulletEntity extends SimplifiedProjectile {
  protected void projectileMove(){if(mover!=null)vel=mover.move(new MoverInfo(tickCount,pos,vel,this)).vec();pos=pos.add(vel);}
  protected void terminate(){legacyExpiry++;} public void onHitEntity(EntityHitResult r){} protected void onHitBlock(BlockHitResult r){}
 }
-record EntityHitResult(Entity getEntity,Vec3 getLocation) {}
+interface HitResult {enum Type {MISS,BLOCK,ENTITY}Type getType();}
+record EntityHitResult(Entity getEntity,Vec3 getLocation) implements HitResult {public Type getType(){return Type.ENTITY;}}
 record Normal(int getX,int getY,int getZ) {} record Direction(Normal getNormal) {}
-record BlockHitResult(Vec3 getLocation,Direction getDirection) {}
+record BlockHitResult(Vec3 getLocation,Direction getDirection,HitResult.Type getType) implements HitResult {
+ BlockHitResult(Vec3 pos,Direction dir){this(pos,dir,HitResult.Type.BLOCK);}}
 class GrazeCapability {static final GrazeCapability HOLDER=new GrazeCapability();GrazeCapability get(Object p){return this;} boolean canPlayerDanmakuHit(Entity e){return true;}}
 enum HitBehavior {CONTINUE,DISCARD,EXPIRE}
 class DanmakuEntityHelper {
@@ -95,6 +124,8 @@ class Hook {
 }
 class RuntimeDanmakuSupport {
  static int expiries,hits;static void runTrailBeforeMove(Object p){} static void hurtTarget(Object p,Object h){hits++;}
+ static int trails;static Vec3 trailStart,trailEnd,trailVelocity;
+ static void runTrailForFlight(Object p,Vec3 start,Vec3 incoming,Vec3 end){trails++;trailStart=start;trailEnd=end;trailVelocity=incoming;}
  static void runExpiry(Object p,SpellHitContext c,Object d){expiries++;}static void runNaturalExpiry(Object p){expiries++;}
  static HitBehavior fallback(DanmakuEntityHelper.ProjectileData d,boolean b){return b?d.hitBehaviorBlock:d.hitBehaviorEntity;}
  static SpellHitContext context(SimplifiedProjectile p,SpellHitContext.HitType t,Vec3 a,Vec3 b,Vec3 c,Vec3 n,Vec3 v,Entity e){return new SpellHitContext(p,t,a,b,c,n,v,e);}
@@ -126,7 +157,7 @@ PRODUCTION
 public class CheckBulletHitRuntime {
  static void check(boolean b,String message){if(!b)throw new AssertionError(message);}
  static void near(double a,double b,String m){check(Math.abs(a-b)<1e-6,m+": "+a+" != "+b);}
- static RuntimeDanmakuBulletEntity bullet(){var p=new RuntimeDanmakuBulletEntity(new EntityType<>(),new Level());p.setDeltaMovement(new Vec3(1,0,0));DanmakuEntityHelper.data.put(p,new DanmakuEntityHelper.ProjectileData());return p;}
+ static RuntimeDanmakuBulletEntity bullet(){var p=new RuntimeDanmakuBulletEntity(new EntityType<>(),new ServerLevel());p.setDeltaMovement(new Vec3(1,0,0));DanmakuEntityHelper.data.put(p,new DanmakuEntityHelper.ProjectileData());return p;}
  static BlockHitResult wall(){return new BlockHitResult(new Vec3(.5,0,0),new Direction(new Normal(-1,0,0)));}
  static void step(RuntimeDanmakuBulletEntity p){p.tickCount++;p.tick();}
  public static void main(String[] args){
@@ -134,12 +165,12 @@ public class CheckBulletHitRuntime {
   colored.configureColorAnimation(new DanmakuColorAnimation.Resolved(1,120,0,1,1,.5f));
   check(colored.getRenderTint(0)==0x7fff0000,"hue/alpha start");check(colored.getRenderTint(40)==0x7f00ff00,"hue progression");
   colored.tickCount=120;check(colored.getRenderTint(0)==0x7fff0000,"hue wrap");
-  var pass=bullet();pass.collision=()->pass.onHitBlock(wall());step(pass);
+  var pass=bullet();pass.level.block=wall();step(pass);
   near(pass.position().x,1,"continue double integrated");check(pass.checkBlockHit(),"continue disabled all future block hooks");
-  var pierce=bullet();var target=new Entity();pierce.collision=()->pierce.onHitEntity(new EntityHitResult(target,Vec3.ZERO));
+  var pierce=bullet();var target=new Entity();target.pos=new Vec3(1,0,0);((ServerLevel)pierce.level).entities.add(target);
   step(pierce);step(pierce);check(RuntimeDanmakuSupport.hits==2,"permanent UUID blacklist swallowed repeated entity hits");near(pierce.position().x,2,"entity piercing stalled motion");
   var bounce=bullet();DanmakuEntityHelper.get(bounce).onHitBlock=new Hook(c->c.resolveBounce(DanmakuBounceConfig.defaults()));
-  bounce.collision=()->bounce.onHitBlock(wall());step(bounce);
+  bounce.level.block=wall();step(bounce);
   near(bounce.position().x,.42,"bounce separation/extra step");near(bounce.getDeltaMovement().x,-1,"bounce velocity");check(bounce.currentBounces()==1,"bounce counter");
   var reset=bounce.takeMotionReset();check(reset!=null&&reset.kind()==0&&bounce.takeMotionReset()==null,"dirty reset not consumed once");
   var client=bullet();client.level.client=true;client.applyMotionReset(reset);near(client.position().x,bounce.position().x,"client reset position");near(client.getDeltaMovement().x,-1,"client reset velocity");
@@ -149,7 +180,7 @@ public class CheckBulletHitRuntime {
   DanmakuEntityHelper.get(bounce).hitBehaviorBlock=HitBehavior.DISCARD;step(bounce);check(!bounce.isValid(),"bounce limit ignored discard fallback");
   var held=bullet();var runtime=new SpellRuntime();int[] releases={0};
   DanmakuEntityHelper.get(held).onHitBlock=new Hook(c->c.resolveHold(20,List.of(ctx->{releases[0]++;c.resolve(SpellHitContext.HitDisposition.CONTINUE);}),new CardHolder(),runtime,new SpellDefinition()));
-  held.collision=()->held.onHitBlock(wall());step(held);held.collision=null;
+  held.level.block=wall();step(held);held.level.block=null;
   check(held.isHolding()&&!held.checkBlockHit()&&!held.canHitEntity(new Entity()),"held collision probes");
   var holdReset=held.takeMotionReset();client.applyMotionReset(holdReset);check(client.isHolding(),"hold not projected to client");
   for(int i=0;i<20;i++)step(held);near(held.position().x,.42,"hold drift");check(held.isValid(),"hold prematurely expired");
@@ -157,12 +188,28 @@ public class CheckBulletHitRuntime {
   client.applyMotionReset(held.takeMotionReset());check(!client.isHolding(),"client never resumed");step(held);near(held.position().x,2,"resume trajectory");
   var killed=bullet();var r2=new SpellRuntime();DanmakuEntityHelper.get(killed).onHitBlock=new Hook(c->c.resolveHold(2,List.of(ctx->releases[0]++),new CardHolder(),r2,new SpellDefinition()));
   killed.onHitBlock(wall());killed.markErased(true);r2.release();check(releases[0]==1,"Bomb resurrected held callback");
-  var expire=bullet();DanmakuEntityHelper.get(expire).hitBehaviorBlock=HitBehavior.EXPIRE;expire.life=1;expire.collision=()->expire.onHitBlock(wall());
+  var expire=bullet();DanmakuEntityHelper.get(expire).hitBehaviorBlock=HitBehavior.EXPIRE;expire.life=1;expire.level.block=wall();
   // Explicit expiry before natural lifetime must not execute twice in BaseProjectile's tail.
   expire.tickCount=0;expire.tick();check(RuntimeDanmakuSupport.expiries==1,"explicit expiry missing");expire.terminate();check(RuntimeDanmakuSupport.expiries==1,"duplicate expiry");
   var natural=bullet();DanmakuEntityHelper.get(natural).onExpiry=new Hook(c->{});natural.tickCount=10;natural.tick();check(RuntimeDanmakuSupport.expiries==2,"natural expiry context missing");
   var preview=bullet();DanmakuEntityHelper.get(preview).onExpiry=new Hook(c->{});preview.runPreviewNaturalExpiry();preview.runPreviewNaturalExpiry();check(RuntimeDanmakuSupport.expiries==3,"preview expiry duplicate");
+  var curved=bullet();int[] evaluations={0};curved.mover=new DanmakuMover(){
+   ProjectileMovement move(MoverInfo info){evaluations[0]++;return ProjectileMovement.of(new Vec3(0,1,0));}};
+  var actual=new Entity();actual.pos=new Vec3(0,.5,0);var stale=new Entity();stale.pos=new Vec3(.5,0,0);
+  ((ServerLevel)curved.level).entities.addAll(List.of(stale,actual));int before=RuntimeDanmakuSupport.hits;
+  DanmakuEntityHelper.get(curved).onHitEntity=new Hook(c->{check(c.hitEntity()==actual,"collision used previous velocity");near(curved.position().y,1,"callback ran before apply");});
+  step(curved);check(evaluations[0]==1&&RuntimeDanmakuSupport.hits==before+1,"curve evaluated twice or missed contact");
+  near(curved.level.rayEnd.y,1,"block ray used previous velocity");near(curved.position().x,0,"wrong applied curve");
+  near(RuntimeDanmakuSupport.trailStart.y,0,"trail lost pre-move origin");near(RuntimeDanmakuSupport.trailEnd.y,1,"trail lost planned endpoint");
+  near(RuntimeDanmakuSupport.trailVelocity.x,1,"trail lost incoming velocity");
+  var blocked=bullet();blocked.level.block=wall();var front=new Entity();front.pos=new Vec3(.25,0,0);
+  ((ServerLevel)blocked.level).entities.add(front);DanmakuEntityHelper.get(blocked).hitBehaviorBlock=HitBehavior.DISCARD;
+  before=RuntimeDanmakuSupport.hits;int trails=RuntimeDanmakuSupport.trails;step(blocked);
+  check(!blocked.isValid()&&RuntimeDanmakuSupport.hits==before,"block discard failed to invalidate queued entity collision");
+  check(RuntimeDanmakuSupport.trails==trails,"discarded bullet emitted trailing effects");near(blocked.position().x,.5,"discard did not stop at wall");
+  var unloaded=bullet();unloaded.level.loaded=false;step(unloaded);check(!unloaded.isValid(),"unloaded chunk bullet survived");
   System.out.println("PASS: continue future collisions; bounce/reset/limit; hold pin/lifetime/release/client sync; cancelled held callbacks; explicit/natural/preview expiry once");
+  System.out.println("PASS: current-tick curved collision and single evaluation; apply-before-callback; original trail geometry; block invalidation; unloaded cleanup");
  }
 }
 '''.replace('PRODUCTION', production)

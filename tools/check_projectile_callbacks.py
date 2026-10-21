@@ -82,6 +82,12 @@ public class CheckProjectileCallbacks {
   check(c.sourceSize()==2 && c.sourceSpread()==45 && c.sourceLifetime()==60,"spawn metadata lost");
   check(c.sourceRemainingLifetime()==57 && c.sourceColor().equals(data.color),"remaining lifetime/color lost");
   check(c.laserStart()==null && c.movementEnd().equals(new Vec3(4,4,5)),"point geometry changed");
+  bullet.tickCount=9;
+  RuntimeDanmakuSupport.runTrailForFlight(bullet,new Vec3(1,2,3),new Vec3(0,0,2),new Vec3(4,5,6));
+  var planned=data.onTrail.events.getLast();
+  check(planned.position().equals(new Vec3(1,2,3))&&planned.movementStart().equals(new Vec3(1,2,3))
+    &&planned.movementEnd().equals(new Vec3(4,5,6)),"post-move trail lost planned flight geometry");
+  check(planned.sourceVelocity().equals(new Vec3(0,0,2)),"post-move trail lost incoming velocity");
   var beam=new RuntimeDanmakuLaserEntity();var laserData=attach(beam);beam.tickCount=3;beam.vel=Vec3.ZERO;beam.wall=8;
   RuntimeDanmakuSupport.runTrailBeforeMove(beam);var l=laserData.onTrail.events.getFirst();
   check(l.sourceDirection().equals(new Vec3(0,0,1)),"stationary laser lost facing");
@@ -94,6 +100,7 @@ public class CheckProjectileCallbacks {
   var full=laserData.onTrail.events.getLast();check(full.laserEnd().equals(full.laserClippedEnd()),"unclipped laser end");
   var preview=new RuntimeDanmakuLaserEntity();preview.world.client=true;preview.tickCount=3;preview.vel=Vec3.ZERO;preview.wall=8;
   var previewData=attach(preview);RuntimeDanmakuSupport.runTrailBeforeMove(preview);
+  RuntimeDanmakuSupport.runTrailForFlight(preview,Vec3.ZERO,Vec3.ZERO,Vec3.ZERO);
   check(previewData.onTrail.events.isEmpty(),"live client ran authoritative trail");
   RuntimeDanmakuSupport.runPreviewTrailBeforeMove(preview);var p=previewData.onTrail.events.getFirst();
   check(p.position().equals(l.position())&&p.laserEnd().equals(l.laserEnd())&&p.laserClippedEnd().equals(l.laserClippedEnd()),"preview/live laser trail geometry diverged");

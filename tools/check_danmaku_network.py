@@ -12,6 +12,12 @@ def source(name):
 
 
 def main():
+    for name in ("content/entity/danmaku/DanmakuProxyEntity.java",
+                 "content/entity/danmaku/EntitySpellProxyEntity.java"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        if "danmakuHolder.tickDanmaku(this, this)" not in text:
+            raise AssertionError(f"{name}: virtual collision cache must use the EntityCachingUser identity")
+
     network = source("content/entity/danmaku/DanmakuNetwork.java").replace("public final class", "final class")
     holder = source("content/entity/danmaku/VirtualDanmakuHolder.java").replace("public class", "class")
     holder = holder.replace("dev.xkmc.fastprojectileapi.collision.UserCacheHolder", "UserCacheHolder").replace("net.minecraft.world.phys.Vec3", "Vec3")
@@ -32,6 +38,7 @@ class ServerLevel {
 class ChunkPos {ChunkPos(Object p){}}
 class SimplifiedProjectile extends Entity {
  int tickCount;boolean valid=true,kill;Runnable action;SimplifiedProjectile(int id){super(id);}
+ Entity getOwner(){return null;}
  boolean isValid(){return valid;} void markErased(boolean k){valid=false;kill=k;}
  void setOldPosAndRot(){} void tick(){if(action!=null)action.run();} void poof(){}
  Vec3 position(){return new Vec3();}
@@ -55,7 +62,8 @@ class IntArrayList {
  final List<Integer> data=new ArrayList<>();void add(int i){data.add(i);}int size(){return data.size();}
  boolean isEmpty(){return data.isEmpty();}int[] toIntArray(){return data.stream().mapToInt(i->i).toArray();}void clear(){data.clear();}
 }
-class UserCacheHolder {}
+class UserCacheHolder { Object get(ServerLevel level,LivingEntity owner){return this;} }
+interface RetainedDanmakuOwner { void retainOwnerAfterRemoval(); static void retain(SimplifiedProjectile projectile){} }
 class LaserProjectionToClient {static void send(LivingEntity host,List<SimplifiedProjectile> p){}}
 class DanmakuMotionToClient {static void send(LivingEntity host,List<SimplifiedProjectile> p){}}
 NETWORK

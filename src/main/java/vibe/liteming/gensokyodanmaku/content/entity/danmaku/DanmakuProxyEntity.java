@@ -400,7 +400,10 @@ public class DanmakuProxyEntity extends PathfinderMob
 	}
 
 	private void tickDanmaku() {
-		danmakuHolder.tickDanmaku(this, shooter());
+		// EntityCachingUser resolves the cache by its self() identity.  Preheating
+		// around the shooter leaves every projectile to rebuild the cache because
+		// this proxy is the actual cache owner (and follows the shooter).
+		danmakuHolder.tickDanmaku(this, this);
 	}
 
 	@Override

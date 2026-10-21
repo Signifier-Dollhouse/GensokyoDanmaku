@@ -220,7 +220,10 @@ public class EntitySpellProxyEntity extends PathfinderMob
 			// Only callbacks belonging to emitted projectiles may continue; no cast loop.
 			SpellRuntime callbacks = runtime != null ? runtime : stoppedRuntime;
 			if (callbacks != null) callbacks.tickDelayed(this);
-			danmakuHolder.tickDanmaku(this, drainingSource);
+			// The proxy implements EntityCachingUser, so its self() is the cache
+			// identity used by BulletFlight/LaserFlight.  The removed source may be
+			// spatially equivalent but cannot hit the same UserCacheHolder entry.
+			danmakuHolder.tickDanmaku(this, this);
 			if (danmakuHolder.isEmpty() && (callbacks == null || !callbacks.hasPendingHoldActions())) discard();
 			return;
 		}
@@ -398,7 +401,9 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	private void tickDanmaku() {
 		// Use host as tracking target so packets go to players watching the host
-		danmakuHolder.tickDanmaku(trackingHost(), shooter());
+		// Preheat with the EntityCachingUser identity; otherwise every virtual
+		// projectile misses the holder cache and rebuilds a world snapshot.
+		danmakuHolder.tickDanmaku(trackingHost(), this);
 	}
 
 	public void eraseAllDanmaku(@Nullable Player player) {

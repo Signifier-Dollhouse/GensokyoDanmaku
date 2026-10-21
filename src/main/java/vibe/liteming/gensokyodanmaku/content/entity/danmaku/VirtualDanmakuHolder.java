@@ -66,10 +66,17 @@ public class VirtualDanmakuHolder {
 	}
 
 	public void tickDanmaku(LivingEntity trackingHost, LivingEntity preheatEntity) {
-		if (!(trackingHost.level() instanceof ServerLevel)) return;
+		if (!(trackingHost.level() instanceof ServerLevel level)) return;
 		removeDanmaku = false;
 		ticking = true;
 		try {
+			// Build the collision snapshot once for this virtual holder before any
+			// projectile ticks.  YH's ParallelTicker preheats the same cache and the
+			// GD flight collectors consume it through EntityCachingUser.  Leaving it
+			// cold makes every bullet fall back to EntityStorageCache.get(level),
+			// which both regresses the migrated performance path and can observe a
+			// different entity set while a large batch is being resolved.
+			if (preheatEntity != null) entityCache.get(level, preheatEntity);
 			// Spawn must reach the client before any collision can erase this batch.
 			flushSpawns(trackingHost);
 			temp = new ArrayList<>();

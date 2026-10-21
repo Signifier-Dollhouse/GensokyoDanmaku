@@ -376,9 +376,7 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	@Override
 	public void shoot(SimplifiedProjectile danmaku) {
-		if (drainingSource != null && danmaku instanceof SimplifiedProjectile projectile) {
-			// retain owner
-		}
+		if (drainingSource != null) RetainedDanmakuOwner.retain(danmaku);
 		if (danmaku instanceof dev.xkmc.danmakuapi.content.entity.ItemBulletEntity e) {
 			if (e.afterExpiry != null) {
 				e.afterExpiry.setup(this);

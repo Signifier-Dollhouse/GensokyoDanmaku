@@ -26,11 +26,13 @@ def source(name):
 def main():
     production = '\n'.join(source(n) for n in (
         'content/entity/danmaku/RuntimeDanmakuBulletEntity.java',
+        'content/entity/danmaku/RetainedDanmakuOwner.java',
         'content/spell/runtime/SpellHitContext.java',
         'content/spell/physics/DanmakuBounceResolver.java',
         'content/spell/physics/HitHoldMover.java',
         'content/spell/mover/CollisionRebasableMover.java',
-    )).replace('public interface CollisionRebasableMover', 'interface CollisionRebasableMover')
+    )).replace('public interface CollisionRebasableMover', 'interface CollisionRebasableMover').replace(
+        'public interface RetainedDanmakuOwner', 'interface RetainedDanmakuOwner')
     java = r'''
 import java.util.*;
 @interface SerialClass {} @interface SerialField {} @interface Nullable {}
@@ -70,7 +72,7 @@ class ItemBulletEntity extends SimplifiedProjectile {
  public void readSpawnData(RegistryFriendlyByteBuf b){}public void readAdditionalSaveData(CompoundTag t){}
  DanmakuMover mover;Runnable collision;int legacyExpiry;
  ItemBulletEntity(EntityType<?> t,Level l){level=l;} ItemBulletEntity(EntityType<?> t,LivingEntity o,Level l){this(t,l);owner=o;}
- Level level(){return level;} Entity getOwner(){return owner;} boolean isAddedToLevel(){return false;} int getId(){return 1;}
+ Level level(){return level;} Entity getOwner(){return owner;} void setOwner(Entity entity){if(entity!=null)owner=entity;} boolean isAddedToLevel(){return false;} int getId(){return 1;}
  int lifetime(){return life;} boolean isValid(){return valid&&tickCount<lifetime();}
  boolean checkBlockHit(){return true;} boolean canHitEntity(Entity e){return true;}
  void markErased(boolean kill){valid=false;} void setXRot(float f){} void setYRot(float f){} void setOldPosAndRot(){}

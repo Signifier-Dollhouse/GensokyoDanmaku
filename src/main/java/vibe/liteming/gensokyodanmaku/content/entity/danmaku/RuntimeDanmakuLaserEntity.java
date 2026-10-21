@@ -17,7 +17,30 @@ import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
 
 /** Item laser with authoritative data-driven hit callbacks. */
 @SerialClass
-public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
+public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements RetainedDanmakuOwner {
+	@SerialField private boolean retainOwnerAfterRemoval;
+	private Entity retainedOwner;
+
+	@Override
+	public void setOwner(Entity owner) {
+		super.setOwner(owner);
+		if (owner != null) retainedOwner = owner;
+	}
+
+	@Override
+	public void retainOwnerAfterRemoval() {
+		retainOwnerAfterRemoval = true;
+		if (retainedOwner == null) retainedOwner = super.getOwner();
+	}
+
+	@Override
+	public Entity getOwner() {
+		if (retainOwnerAfterRemoval && retainedOwner != null) return retainedOwner;
+		Entity owner = super.getOwner();
+		if (retainOwnerAfterRemoval) retainedOwner = owner;
+		return owner;
+	}
+
 	private boolean blockCollision = true;
 	private boolean entityCollision = true;
 	private boolean erased;

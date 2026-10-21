@@ -239,6 +239,7 @@ def main():
             path.write_text(source, encoding="utf-8")
             files.append(str(path))
         files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/VirtualDanmakuHolder.java"))
+        files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/RetainedDanmakuOwner.java"))
         files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/mixin/client/ClientDanmakuCacheMixin.java"))
         files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/LaserProjectionAccess.java"))
         files.append(str(repo / "src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmaku/DanmakuErasureAccess.java"))

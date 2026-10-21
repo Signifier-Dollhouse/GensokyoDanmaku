@@ -44,7 +44,7 @@ public boolean valid=true;public ItemLaserEntity(EntityType<? extends ItemLaserE
 public ItemLaserEntity(EntityType<? extends ItemLaserEntity> t,LivingEntity o,Level l){}
 public float scale(){return 1;}public float effectiveLength(float t){return 80;}public double getLength(){return 80;}
 public boolean checkBlockHit(){return true;}public boolean checkEntityHit(){return true;}
-public boolean canHitEntity(Entity e){return true;}public Entity getOwner(){return null;}
+public boolean canHitEntity(Entity e){return true;}public Entity getOwner(){return null;}public void setOwner(Entity owner){}
 public boolean isValid(){return valid;}public void markErased(boolean k){valid=false;}public void tick(){}
 protected void onHit(dev.xkmc.fastprojectileapi.collision.LaserHitHelper.LaserHitResult hit){}}""",
 "dev/xkmc/l2serial/serialization/marker/SerialClass.java": "package dev.xkmc.l2serial.serialization.marker;public @interface SerialClass{}",
@@ -153,7 +153,7 @@ def main():
             p.parent.mkdir(parents=True,exist_ok=True)
             p.write_text(source,encoding="utf-8")
             files.append(str(p))
-        for name in ["RuntimeDanmakuLaserEntity.java","LaserBlockHitEffect.java","LaserHitCallbackGate.java"]:
+        for name in ["RuntimeDanmakuLaserEntity.java","LaserBlockHitEffect.java","LaserHitCallbackGate.java","RetainedDanmakuOwner.java"]:
             files.append(str(repo/("src/main/java/"+PREFIX+"content/entity/danmaku/"+name)))
         subprocess.run(["javac","-encoding","UTF-8","-d",str(root/"classes"),*files],check=True)
         subprocess.run(["java","-cp",str(root/"classes"),"CheckLaser"],check=True)

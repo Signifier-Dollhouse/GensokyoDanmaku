@@ -52,8 +52,10 @@ public class VirtualDanmakuHolder {
 
 	public void transferTo(VirtualDanmakuHolder destination) {
 		if (destination == this) throw new IllegalArgumentException("Cannot transfer to self");
+		for (var projectile : allDanmakus) RetainedDanmakuOwner.retain(projectile);
 		destination.allDanmakus.addAll(allDanmakus);
 		if (temp != null) {
+			for (var projectile : temp) RetainedDanmakuOwner.retain(projectile);
 			destination.allDanmakus.addAll(temp);
 			temp.clear();
 		}

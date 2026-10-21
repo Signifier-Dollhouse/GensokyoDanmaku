@@ -134,6 +134,8 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 				if (nonSpellHost == null || !nonSpellHost.eraseDanmaku(projectile)) {
 					projectile.markErased(true);
 				}
+			} else {
+				vibe.liteming.gensokyodanmaku.content.entity.danmaku.RetainedDanmakuOwner.retain(projectile);
 			}
 		}
 		emittedDanmaku.clear();
@@ -291,6 +293,11 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 
 	@Override
 	public void shoot(SimplifiedProjectile danmaku) {
+		// Opt in before the spawn is serialized, so observers also retain the
+		// original owner when the shooter disappears during the projectile's life.
+		if (getDanmakuDeathMode() == DanmakuDeathMode.DRAIN) {
+			vibe.liteming.gensokyodanmaku.content.entity.danmaku.RetainedDanmakuOwner.retain(danmaku);
+		}
 		if (deathDanmakuCleanupDone && getDanmakuDeathMode() == DanmakuDeathMode.CLEAR) {
 			danmaku.markErased(false);
 			return;

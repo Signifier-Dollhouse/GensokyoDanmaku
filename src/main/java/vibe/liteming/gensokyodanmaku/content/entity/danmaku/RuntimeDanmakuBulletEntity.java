@@ -24,7 +24,30 @@ import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
 
 /** Item bullet with authoritative data-driven hit callbacks. */
 @SerialClass
-public class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
+public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements RetainedDanmakuOwner {
+	@SerialField private boolean retainOwnerAfterRemoval;
+	private Entity retainedOwner;
+
+	@Override
+	public void setOwner(Entity owner) {
+		super.setOwner(owner);
+		if (owner != null) retainedOwner = owner;
+	}
+
+	@Override
+	public void retainOwnerAfterRemoval() {
+		retainOwnerAfterRemoval = true;
+		if (retainedOwner == null) retainedOwner = super.getOwner();
+	}
+
+	@Override
+	public Entity getOwner() {
+		if (retainOwnerAfterRemoval && retainedOwner != null) return retainedOwner;
+		Entity owner = super.getOwner();
+		if (retainOwnerAfterRemoval) retainedOwner = owner;
+		return owner;
+	}
+
 	@SerialField private int extendedLifetime;
 	@SerialField private int currentBounces;
 	@SerialField private DanmakuMover suspendedMover;

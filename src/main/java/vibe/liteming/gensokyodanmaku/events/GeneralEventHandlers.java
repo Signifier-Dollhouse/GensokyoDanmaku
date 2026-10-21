@@ -6,6 +6,8 @@ import vibe.liteming.gensokyodanmaku.content.spell.spellcircle.EntitySpellCircle
 import vibe.liteming.gensokyodanmaku.compat.stg.control.ClassicControlService;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuHostProxy;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.EntitySpellProxyEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.MobSpellManager;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -64,6 +66,11 @@ public class GeneralEventHandlers {
 	public static void startTracking(PlayerEvent.StartTracking event) {
 		if (event.getEntity() instanceof ServerPlayer player) {
 			EntitySpellCircleManager.syncToPlayer(event.getTarget(), player);
+			if (event.getTarget() instanceof EntitySpellProxyEntity proxy) proxy.syncSpellState();
+			if (event.getTarget() instanceof LivingEntity living) {
+				var driver = MobSpellManager.getDriver(living);
+				if (driver != null) driver.syncSpellState();
+			}
 		}
 	}
 

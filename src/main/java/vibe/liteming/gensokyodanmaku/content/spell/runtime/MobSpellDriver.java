@@ -7,6 +7,8 @@ import vibe.liteming.gensokyodanmaku.content.entity.danmaku.VirtualDanmakuHolder
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
 import vibe.liteming.gensokyodanmaku.compat.stg.event.StgCombatEvent;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
+import vibe.liteming.gensokyodanmaku.content.capability.PvpDanmakuStatusToClient;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import dev.xkmc.danmakuapi.content.entity.ItemBulletEntity;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -36,6 +38,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		this.host = host;
 		this.definition = definition;
 		this.runtime = new SpellRuntime(definition);
+		this.runtime.setOnPhaseChange(r -> syncSpellState());
 	}
 
 	public boolean tick() {
@@ -90,6 +93,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		if (runtime != null) {
 			runtime = null;
 		}
+		syncSpellState();
 		if (eraseProjectiles) danmakuHolder.cleanup(host);
 		closeCombatSession();
 	}
@@ -105,6 +109,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		clearTemporarySpellCircle();
 		this.definition = definition;
 		this.runtime = new SpellRuntime(definition);
+		this.runtime.setOnPhaseChange(r -> syncSpellState());
 		this.spellTickCount = 0;
 		this.active = true;
 	}
@@ -116,6 +121,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		clearTemporarySpellCircle();
 		this.definition = runtime.getDefinition();
 		this.runtime = runtime;
+		runtime.setOnPhaseChange(r -> syncSpellState());
 		this.spellTickCount = 0;
 		this.active = true;
 	}
@@ -232,6 +238,8 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	@Override
 	public void setSpellRuntime(@Nullable SpellRuntime runtime) {
 		this.runtime = runtime;
+		if (runtime != null) runtime.setOnPhaseChange(r -> syncSpellState());
+		syncSpellState();
 	}
 
 	@Override
@@ -241,6 +249,10 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public void syncSpellState() {
+		if (host.level().isClientSide()) return;
+		GensokyoDanmaku.HANDLER.toTrackingPlayers(runtime == null
+				? PvpDanmakuStatusToClient.clear(host.getId())
+				: PvpDanmakuStatusToClient.spell(host, runtime), host);
 	}
 
 	@Override

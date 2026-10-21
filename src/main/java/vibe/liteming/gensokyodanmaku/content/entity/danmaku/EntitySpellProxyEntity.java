@@ -7,10 +7,12 @@ import dev.xkmc.fastprojectileapi.entity.EntityCachingUser;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
 import dev.xkmc.danmakuapi.content.virtual.DanmakuManager;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper;
+import vibe.liteming.gensokyodanmaku.content.capability.PvpDanmakuStatusToClient;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost;
 import vibe.liteming.gensokyodanmaku.init.registrate.YHDanmaku;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.init.registrate.YHEntities;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -70,6 +72,7 @@ public class EntitySpellProxyEntity extends PathfinderMob
 		if (source instanceof SpellRuntimeHost host) {
 			proxy.setTarget(host.targetEntity());
 			proxy.runtime = host.getSpellRuntime();
+			if (proxy.runtime != null) proxy.runtime.setOnPhaseChange(r -> proxy.syncSpellState());
 		}
 		proxy.copyHostTransform(source);
 		if (level.addFreshEntity(proxy)) {
@@ -130,6 +133,7 @@ public class EntitySpellProxyEntity extends PathfinderMob
 		this.hostEntity = host;
 		this.maxDuration = duration;
 		this.runtime = new SpellRuntime(definition);
+		this.runtime.setOnPhaseChange(r -> syncSpellState());
 		this.runtime.reset();
 		this.spellTickCount = 0;
 		setTarget(target);
@@ -155,6 +159,7 @@ public class EntitySpellProxyEntity extends PathfinderMob
 		this.hostEntity = null;
 		this.maxDuration = duration;
 		this.runtime = new SpellRuntime(definition);
+		this.runtime.setOnPhaseChange(r -> syncSpellState());
 		this.runtime.reset();
 		this.spellTickCount = 0;
 		setTarget(target);
@@ -454,6 +459,8 @@ public class EntitySpellProxyEntity extends PathfinderMob
 	@Override
 	public void setSpellRuntime(@Nullable SpellRuntime runtime) {
 		this.runtime = runtime;
+		if (runtime != null) runtime.setOnPhaseChange(r -> syncSpellState());
+		syncSpellState();
 	}
 
 	@Override
@@ -463,6 +470,10 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	@Override
 	public void syncSpellState() {
+		if (level().isClientSide()) return;
+		GensokyoDanmaku.HANDLER.toTrackingPlayers(runtime == null
+				? PvpDanmakuStatusToClient.clear(getId())
+				: PvpDanmakuStatusToClient.spell(this, runtime), this);
 	}
 
 	@Override

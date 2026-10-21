@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertificationClientHandler;
 import vibe.liteming.gensokyodanmaku.content.spell.SpellProgressColor;
+import vibe.liteming.gensokyodanmaku.content.capability.PvpDanmakuStatusOverlay;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.Minecraft;
@@ -173,6 +174,12 @@ public final class SpellProgressCircleRenderer {
 						own.elapsedTicks(), own.durationTicks(), cap.getPlayerSpellStatusReceivedTick(), own.completedHealth(),
 						own.healthSegments().length, own.healthSegments());
 			}
+		}
+		var tracked = PvpDanmakuStatusOverlay.spellProgress(entity.getId());
+		if (tracked != null) {
+			return new Progress(tracked.health(), Math.max(tracked.maxHealth(), totalHealth(tracked.healthSegments())),
+					tracked.maxHealth(), tracked.elapsedTicks(), tracked.durationTicks(), tracked.receivedTick(),
+					tracked.completedHealth(), tracked.healthSegments().length, tracked.healthSegments());
 		}
 		return null;
 	}

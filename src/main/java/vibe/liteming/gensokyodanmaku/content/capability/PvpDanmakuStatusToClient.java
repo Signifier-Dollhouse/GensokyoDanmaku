@@ -1,6 +1,9 @@
 package vibe.liteming.gensokyodanmaku.content.capability;
 
 import dev.xkmc.l2serial.network.SerialPacketBase;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellProgressSnapshot;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 
 public record PvpDanmakuStatusToClient(
@@ -28,6 +31,20 @@ public record PvpDanmakuStatusToClient(
 
     public static PvpDanmakuStatusToClient clearAll() {
         return new PvpDanmakuStatusToClient(-1, false, "", 0, 0, 0, 0, 0, 0, 0, 0, new int[0]);
+    }
+
+    public static PvpDanmakuStatusToClient spell(Entity entity, SpellRuntime runtime) {
+        SpellProgressSnapshot progress = SpellProgressSnapshot.fromRuntime(runtime,
+                runtime == null ? 0 : runtime.getSpellMaxHealth());
+        return new PvpDanmakuStatusToClient(entity.getId(), true,
+                entity.getDisplayName().getString(), 0, 0, 0,
+                progress.health(), progress.segmentMaxHealth(), progress.elapsedTicks(),
+                progress.durationTicks(), progress.completedHealth(), progress.healthSegments());
+    }
+
+    public static PvpDanmakuStatusToClient clear(int entityId) {
+        return new PvpDanmakuStatusToClient(entityId, false, "", 0, 0, 0,
+                0, 0, 0, 0, 0, new int[0]);
     }
 
     @Override

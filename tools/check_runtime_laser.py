@@ -189,6 +189,7 @@ def main():
             p.parent.mkdir(parents=True,exist_ok=True)
             p.write_text(source,encoding="utf-8")
             files.append(str(p))
+        files.append(str(repo/("src/main/java/"+PREFIX+"content/spell/mover/CompositeMover.java")))
         for name in ["RuntimeDanmakuLaserEntity.java","LaserBlockHitEffect.java","LaserHitCallbackGate.java","RetainedDanmakuOwner.java"]:
             files.append(str(repo/("src/main/java/"+PREFIX+"content/entity/danmaku/"+name)))
         subprocess.run(["javac","-encoding","UTF-8","-d",str(root/"classes"),*files],check=True)

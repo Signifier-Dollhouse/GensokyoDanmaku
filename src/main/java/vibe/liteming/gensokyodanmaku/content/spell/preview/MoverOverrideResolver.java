@@ -1,5 +1,5 @@
 package vibe.liteming.gensokyodanmaku.content.spell.preview;
-import dev.xkmc.danmakuapi.content.spell.mover.CompositeMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 
 import vibe.liteming.gensokyodanmaku.content.spell.definition.MoverConfig;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.MoverConfigs;

@@ -20,6 +20,12 @@ public interface MoverOwner {
 		return null;
 	}
 
+	static Vec3 rotation(dev.xkmc.danmakuapi.content.spell.mover.MoverInfo info) {
+		Entity entity = entity(info);
+		return entity == null ? Vec3.ZERO : new Vec3(
+				Math.toRadians(entity.getXRot()), Math.toRadians(entity.getYRot()), 0);
+	}
+
 	Entity self();
 
 	Vec3 rot();

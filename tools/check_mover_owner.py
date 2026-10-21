@@ -23,6 +23,18 @@ sources[k]=sources[k].replace("public double xOld", "public int getId(){return 1
 sources[k]=sources[k].replace("public net.minecraft.world.level.Level level(){return new net.minecraft.world.level.Level();}","public static final net.minecraft.world.level.Level WORLD=new net.minecraft.world.level.Level();public net.minecraft.world.level.Level level(){return WORLD;}")
 k="net/minecraft/world/phys/Vec3.java"
 sources[k]=sources[k].replace("public double length(){", "public double dot(Vec3 v){return x*v.x+y*v.y+z*v.z;}public Vec3 cross(Vec3 v){return new Vec3(y*v.z-z*v.y,z*v.x-x*v.z,x*v.y-y*v.x);}public double length(){")
+# Simulate only the redirect call site; invoke the real production mixin handler.
+# This checks calculations and nested dispatch, not live Mixin transformation.
+sources["org/spongepowered/asm/mixin/Mixin.java"]="package org.spongepowered.asm.mixin;public @interface Mixin{Class<?>[] value();boolean remap() default true;}"
+sources["org/spongepowered/asm/mixin/injection/At.java"]="package org.spongepowered.asm.mixin.injection;public @interface At{String value();String target();boolean remap() default true;}"
+sources["org/spongepowered/asm/mixin/injection/Redirect.java"]="package org.spongepowered.asm.mixin.injection;public @interface Redirect{String method();At at();boolean remap() default true;}"
+k="dev/xkmc/danmakuapi/content/spell/mover/TargetPosMover.java"
+sources[k]=sources[k].replace("info.self().self().rot()", "gdcheck.RotationRedirect.apply(info)")
+sources["gdcheck/RotationRedirect.java"]="""package gdcheck;
+import dev.xkmc.danmakuapi.content.spell.mover.MoverInfo;import net.minecraft.world.phys.Vec3;
+public class RotationRedirect extends vibe.liteming.gensokyodanmaku.mixin.TargetPosMoverMixin{
+public static Vec3 apply(MoverInfo info){try{var m=vibe.liteming.gensokyodanmaku.mixin.TargetPosMoverMixin.class.getDeclaredMethod("gd$stationaryRotation",dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile.class,MoverInfo.class);m.setAccessible(true);return (Vec3)m.invoke(new RotationRedirect(),info.self().self(),info);}catch(Exception e){throw new RuntimeException(e);}}}
+"""
 sources["CheckOwner.java"]="""import net.minecraft.world.phys.Vec3;import net.minecraft.world.entity.*;import dev.xkmc.danmakuapi.content.spell.mover.MoverInfo;import vibe.liteming.gensokyodanmaku.content.spell.mover.*;
 public class CheckOwner{
 static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
@@ -36,6 +48,20 @@ check(MoverOwner.entity(info)==shooter,"living shooter context lost");
 var attached=new AttachedFreeRotMover();var free=attached.move(info);
 check(Math.abs(Math.toDegrees(free.rot().y)-42)<0.001,"ownerless shooter rotation lost");
 check(free.vec().equals(Vec3.ZERO),"ownerless shooter moved");
+var stationary=new dev.xkmc.danmakuapi.content.spell.mover.RectMover(shooter.position(),Vec3.ZERO,Vec3.ZERO);
+check(Math.abs(Math.toDegrees(stationary.move(info).rot().y)-42)<0.001,"stationary API mover lost shooter rotation");
+var start=shooter.position();
+var composite=new vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover();
+composite.add(10,new dev.xkmc.danmakuapi.content.spell.mover.RectMover(start,new Vec3(1,0,0),Vec3.ZERO));
+composite.add(10,new dev.xkmc.danmakuapi.content.spell.mover.RectMover(start,new Vec3(0,0,1),Vec3.ZERO));
+check(composite.pos(info.offsetTime(14)).equals(start.add(10,0,5)),"segment displacement was not accumulated");
+check(composite.pos(info.offsetTime(9)).equals(start.add(10,0,0)),"segment boundary teleported to origin");
+var layers=new LayeredMover(start,java.util.List.of(composite));
+check(layers.pos(info.offsetTime(14)).equals(start.add(10,0,5)),"layered composite displacement was ignored");
+var empty=new vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover();
+check(empty.move(info).vec().equals(Vec3.ZERO),"empty composite failed to remain stationary");
+var fixed=new FixedDirMover(stationary,new Vec3(0,0,1));
+check(fixed.move(info).vec().equals(Vec3.ZERO),"nested stationary mover crashed");
 var target=new LivingEntity();target.setPos(new Vec3(20,2,3));
 var homing=new HomingMover(new Vec3(0,0,1),1,180,0,target,Vec3.ZERO);
 var turn=homing.move(info);check(turn.vec().x>0.99,"living shooter homing target was not refreshed");
@@ -54,7 +80,8 @@ with tempfile.TemporaryDirectory(prefix="gd-mover-owner-") as directory:
  root=Path(directory);files=[]
  for name,source in sources.items():
   path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(source,encoding="utf-8");files.append(str(path))
- for name in ["MoverOwner","AttachedFreeRotMover","TranslateMover","FormulaExpr","HomingMover"]:
+ for name in ["MoverOwner","AttachedFreeRotMover","TranslateMover","FormulaExpr","HomingMover","CompositeMover","LayeredMover","FixedDirMover"]:
   files.append(str(repo/("src/main/java/"+PREFIX+"content/spell/mover/"+name+".java")))
+ files.append(str(repo/("src/main/java/"+PREFIX+"mixin/TargetPosMoverMixin.java")))
  subprocess.run(["javac","-encoding","UTF-8","-d",str(root/"classes"),*files],check=True)
  subprocess.run(["java","-cp",str(root/"classes"),"CheckOwner"],check=True)

@@ -2,7 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.spell.definition;
 import dev.xkmc.danmakuapi.content.spell.mover.RectMover;
 import dev.xkmc.danmakuapi.content.spell.mover.PolarMover;
 import dev.xkmc.danmakuapi.content.spell.mover.AttachedMover;
-import dev.xkmc.danmakuapi.content.spell.mover.CompositeMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 import dev.xkmc.danmakuapi.content.spell.mover.DanmakuMover;
 import dev.xkmc.danmakuapi.content.spell.mover.MoverInfo;

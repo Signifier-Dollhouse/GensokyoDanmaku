@@ -3,14 +3,14 @@ import dev.xkmc.danmakuapi.api.DanmakuBullet;
 import dev.xkmc.danmakuapi.init.registrate.DanmakuItems;
 import dev.xkmc.danmakuapi.content.spell.mover.RectMover;
 import dev.xkmc.danmakuapi.content.spell.mover.PolarMover;
-import dev.xkmc.danmakuapi.content.spell.mover.CompositeMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
 import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
 import dev.xkmc.danmakuapi.content.spell.item.PlayerHolder;
-import dev.xkmc.danmakuapi.content.spell.mover.CompositeMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
 import net.minecraft.world.entity.LivingEntity;

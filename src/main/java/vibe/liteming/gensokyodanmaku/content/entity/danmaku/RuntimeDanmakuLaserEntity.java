@@ -2,6 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 
 import dev.xkmc.danmakuapi.content.entity.ItemLaserEntity;
 import dev.xkmc.danmakuapi.content.spell.mover.*;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.fastprojectileapi.entity.ProjectileMovement;
 import dev.xkmc.fastprojectileapi.collision.LaserHitHelper;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;

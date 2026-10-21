@@ -5,7 +5,7 @@ import dev.xkmc.danmakuapi.content.entity.*;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import dev.xkmc.danmakuapi.api.GrazeHelper;
-import dev.xkmc.danmakuapi.api.IDanmakuEntity;
+import vibe.liteming.gensokyodanmaku.content.client.DanmakuClientState;
 import dev.xkmc.danmakuapi.content.item.LaserItem;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
@@ -38,7 +38,7 @@ public class ItemLaserRenderer<T extends ItemLaserEntity> extends EntityRenderer
 	@Override
 	public double fading(SimplifiedProjectile e) {
 		if (entityRenderDispatcher.camera.getEntity() == e.getOwner() ||
-				e instanceof IDanmakuEntity dan && dan.isClientFriendly()) {
+				DanmakuClientState.isFriendlyToLocalPlayer(e)) {
 			return YHModConfig.CLIENT.selfDanmakuFading.get();
 		}
 		return vibe.liteming.gensokyodanmaku.content.client.DanmakuClientState.isLocalPlayerSuppressed() ? YHModConfig.CLIENT.selfDanmakuFading.get() : 1;

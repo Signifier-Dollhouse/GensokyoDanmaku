@@ -4,7 +4,7 @@ import dev.xkmc.danmakuapi.content.entity.*;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.xkmc.danmakuapi.api.GrazeHelper;
-import dev.xkmc.danmakuapi.api.IDanmakuEntity;
+import vibe.liteming.gensokyodanmaku.content.client.DanmakuClientState;
 import dev.xkmc.danmakuapi.content.item.DanmakuItem;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
@@ -45,7 +45,7 @@ public class ItemBulletRenderer<T extends ItemBulletEntity> extends EntityRender
 	public double fading(SimplifiedProjectile e) {
 		double selfFading = YHModConfig.CLIENT.selfDanmakuFading.get();
 		if (entityRenderDispatcher.camera.getEntity() == e.getOwner() ||
-				e instanceof IDanmakuEntity dan && dan.isClientFriendly()) {
+				DanmakuClientState.isFriendlyToLocalPlayer(e)) {
 			double dist = entityRenderDispatcher.camera.getPosition().distanceTo(e.position());
 			if (e instanceof ItemBulletEntity ibe && ibe.getItem().getItem() instanceof DanmakuItem item)
 				selfFading = item.modifyFading(selfFading);
@@ -63,7 +63,7 @@ public class ItemBulletRenderer<T extends ItemBulletEntity> extends EntityRender
 
 	public boolean shouldRender(T e, Frustum frustum, double camx, double camy, double camz) {
 		Entity cam = this.entityRenderDispatcher.camera.getEntity();
-		boolean self = e.getOwner() == cam || e.isClientFriendly();
+		boolean self = e.getOwner() == cam || DanmakuClientState.isFriendlyToLocalPlayer(e);
 		if (!self || e.tickCount >= 40) return true;
 		double dh = e.getBbHeight() / 2;
 		double dist = cam.getEyePosition().distanceToSqr(e.position().add(0, dh, 0));

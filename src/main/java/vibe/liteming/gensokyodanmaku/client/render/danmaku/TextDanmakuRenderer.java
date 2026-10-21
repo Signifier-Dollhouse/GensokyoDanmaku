@@ -34,7 +34,7 @@ public class TextDanmakuRenderer<T extends TextDanmakuEntity> extends EntityRend
 	@Override
 	public double fading(dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile e) {
 		if (entityRenderDispatcher.camera.getEntity() == e.getOwner()
-				|| e instanceof dev.xkmc.danmakuapi.api.IDanmakuEntity dan && dan.isClientFriendly()) {
+				|| DanmakuClientState.isFriendlyToLocalPlayer(e)) {
 			return YHModConfig.CLIENT.selfDanmakuFading.get();
 		}
 		return DanmakuClientState.isLocalPlayerSuppressed() ? YHModConfig.CLIENT.selfDanmakuFading.get() : 1;

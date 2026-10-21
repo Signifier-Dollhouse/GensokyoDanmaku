@@ -187,6 +187,10 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 		}
 	}
 	public boolean isPlayerSpellProjectile() { return playerSpellDamageRestricted; }
+	/** Emission-time eligibility, shared by collision and client visibility. */
+	public boolean isHarmfulToPlayer(UUID playerId) {
+		return !playerSpellDamageRestricted || playerSpellTargets.contains(playerId);
+	}
 	public void configureCollision(boolean collideBlocks, boolean collideEntities) {
 		setup(damage, lifetime(), !collideBlocks, !collideEntities, getDeltaMovement());
 	}
@@ -284,7 +288,7 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 			if (!vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
 					.get(player).canPlayerDanmakuHit(living)) return false;
 			if (playerSpellDamageRestricted && living instanceof Player
-					&& !playerSpellTargets.contains(living.getUUID())) return false;
+					&& !isHarmfulToPlayer(living.getUUID())) return false;
 		}
 		return true;
 	}

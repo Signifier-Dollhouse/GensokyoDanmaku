@@ -198,6 +198,10 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 		}
 	}
 	public boolean isPlayerSpellProjectile() { return playerSpellDamageRestricted; }
+	/** Emission-time eligibility, shared by collision and client visibility. */
+	public boolean isHarmfulToPlayer(UUID playerId) {
+		return !playerSpellDamageRestricted || playerSpellTargets.contains(playerId);
+	}
 
 	private Entity ignoredEmitter;
     public void ignoreEmitter(Entity entity) { ignoredEmitter = entity; }
@@ -211,7 +215,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 			if (!vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
 					.get(player).canPlayerDanmakuHit(living)) return false;
 			if (playerSpellDamageRestricted && living instanceof Player
-					&& !playerSpellTargets.contains(living.getUUID())) return false;
+					&& !isHarmfulToPlayer(living.getUUID())) return false;
 		}
 		return true;
 	}

@@ -170,6 +170,12 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		return definition;
 	}
 
+	public java.util.List<SimplifiedProjectile> captureSnapshot() { return danmakuHolder.snapshot(); }
+
+	public boolean eraseCaptured(SimplifiedProjectile projectile) {
+		return danmakuHolder.eraseProjectile(host, projectile, true);
+	}
+
 	@Override
 	public LivingEntity self() {
 		return host;

@@ -1,4 +1,10 @@
 {
+  "item.gensokyo_danmaku.spell_replica_film": "符卡复刻底片",
+  "gensokyo_danmaku.replica.progress": "复刻进度：%s%%",
+  "gensokyo_danmaku.replica.source_changed": "来源符卡已发生变化，底片保留且未转换",
+  "gensokyo_danmaku.replica.save_failed": "复刻符卡保存失败，底片保留",
+  "gensokyo_danmaku.replica.copy_failed": "复刻符卡复制失败：%s",
+  "gensokyo_danmaku.replica.completed": "复刻完成：已生成 Tier 1 未认证符卡草稿",
     "advancements.youkaishomecoming.advancements.main.bloody.description": "\u83b7\u5f97\u74f6\u88c5\u8840\u6db2",
     "advancements.youkaishomecoming.advancements.main.bloody.title": "\u8840\u6dcb\u6dcb\u7684!",
     "advancements.youkaishomecoming.advancements.main.coffea.description": "\u5728\u7070\u5316\u571f\uff0c\u6ce5\u5df4\u6216\u8005\u7075\u9b42\u571f\u4e0a\u79cd\u690d\u5496\u5561\u6811",

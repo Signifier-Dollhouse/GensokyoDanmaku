@@ -3,6 +3,7 @@ package vibe.liteming.gensokyodanmaku.init.registrate;
 import com.tterrag.registrate.util.entry.ItemEntry;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.SpellAuraItem;
+import vibe.liteming.gensokyodanmaku.content.item.danmaku.SpellReplicaFilmItem;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellCardType;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 
@@ -13,6 +14,7 @@ public class GDMItems {
 	public static final ItemEntry<SpellAuraItem> TIMEOUT_SPELL_AURA;
 	public static final ItemEntry<SpellAuraItem> LAST_SPELL_AURA;
 	public static final ItemEntry<SpellAuraItem> EX_SPELL_AURA;
+	public static final ItemEntry<SpellReplicaFilmItem> SPELL_REPLICA_FILM;
 
 	static {
 		DYNAMIC_SPELL = GensokyoDanmaku.REGISTRATE
@@ -33,6 +35,10 @@ public class GDMItems {
 
 		EX_SPELL_AURA = GensokyoDanmaku.REGISTRATE
 				.item("ex_spell_aura", p -> new SpellAuraItem(p, SpellCardType.NORMAL, true))
+				.register();
+
+		SPELL_REPLICA_FILM = GensokyoDanmaku.REGISTRATE
+				.item("spell_replica_film", SpellReplicaFilmItem::new)
 				.register();
 	}
 

@@ -1,4 +1,10 @@
 {
+  "item.gensokyo_danmaku.spell_replica_film": "Spell Replica Film",
+  "gensokyo_danmaku.replica.progress": "Replica progress: %s%%",
+  "gensokyo_danmaku.replica.source_changed": "The source spell changed; the completed film was preserved",
+  "gensokyo_danmaku.replica.save_failed": "Failed to save the replica spell; the film was preserved",
+  "gensokyo_danmaku.replica.copy_failed": "Failed to copy the replica spell: %s",
+  "gensokyo_danmaku.replica.completed": "Replica complete: created a Tier 1 uncertified spell draft",
   "entity.gensokyo_danmaku.text_danmaku": "Text Danmaku",
   "config.youkaishomecoming.common.companion_flight": "Companion Flight",
   "config.youkaishomecoming.common.companion_flight.tooltip": "Default native companion Goal motion; per-entity script settings take precedence",

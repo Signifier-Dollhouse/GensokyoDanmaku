@@ -392,6 +392,12 @@ public class EntitySpellProxyEntity extends PathfinderMob
 		return danmakuHolder.eraseAllDanmakuAndCount(trackingHost(), player);
 	}
 
+	public boolean eraseDanmaku(SimplifiedProjectile projectile) {
+		return danmakuHolder.eraseProjectile(trackingHost(), projectile, true);
+	}
+
+	public VirtualDanmakuHolder getDanmakuHolder() { return danmakuHolder; }
+
 	public int eraseDanmakuInRadius(Vec3 center, double radius, @Nullable Player player) {
 		return danmakuHolder.eraseDanmakuInRadius(trackingHost(), center, radius, player);
 	}

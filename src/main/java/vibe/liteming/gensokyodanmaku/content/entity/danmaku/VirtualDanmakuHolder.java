@@ -10,6 +10,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.ArrayList;
+import java.util.List;
 
 public class VirtualDanmakuHolder {
 
@@ -33,6 +34,15 @@ public class VirtualDanmakuHolder {
 
 	public int activeProjectileCount() {
 		return allDanmakus.size() + (temp == null ? 0 : temp.size());
+	}
+
+	/** Snapshot used by server-side integrations such as camera capture. */
+	public List<SimplifiedProjectile> snapshot() {
+		if (temp == null || temp.isEmpty()) return List.copyOf(allDanmakus);
+		var result = new ArrayList<SimplifiedProjectile>(allDanmakus.size() + temp.size());
+		result.addAll(allDanmakus);
+		result.addAll(temp);
+		return List.copyOf(result);
 	}
 
 	/** Drops packets queued for the next virtual tick after an authoritative clear. */

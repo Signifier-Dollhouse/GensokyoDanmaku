@@ -8,7 +8,7 @@ import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
-import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerItemSpell;
 import dev.xkmc.danmakuapi.content.spell.item.PlayerHolder;
 import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
@@ -20,7 +20,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 @SerialClass
-public class YukariItemSpellButterfly extends ItemSpell {
+public class YukariItemSpellButterfly extends PlayerItemSpell {
 
 	@Override
 	public void start(LivingEntity player, @Nullable LivingEntity target) {

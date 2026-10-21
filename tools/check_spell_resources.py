@@ -14,7 +14,8 @@ def main():
     resources = root / "src/main/resources"
     base = resources / "data"
     java = root / "src/main/java/vibe/liteming/gensokyodanmaku"
-    registered = set(re.findall(r'\.item\("([a-z_]+)"', (java / "init/registrate/GDMItems.java").read_text("utf-8")))
+    item_source = (java / "init/registrate/GDMItems.java").read_text("utf-8")
+    registered = set(re.findall(r'(?:\.item|preset)\("([a-z_]+)"', item_source))
     checked = []
 
     def load(path):
@@ -26,7 +27,7 @@ def main():
         return base / namespace / kind / (path + ".json")
 
     advancements = list((base / "youkaishomecoming/advancement").rglob("*.json"))
-    assert len(advancements) == 5
+    assert len(advancements) == 6
     for path in advancements:
         obj = load(path)
         if "parent" in obj and not obj["parent"].startswith("minecraft:"):
@@ -53,6 +54,26 @@ def main():
             assert predicate["items"] == ["gensokyo_danmaku:dynamic_spell"]
             selected.add(predicate["predicates"]["minecraft:custom_data"]["yh_spell_rank"])
         assert selected == {rank for rank, tier in ranks.items() if tier >= threshold}, name
+    presets = dict(re.findall(r'preset\("(spell_[a-z_]+)", (\w+)::new', item_source))
+    collection = load(base / "youkaishomecoming/advancement/main/spellcard_collection.json")
+    expected = {'reimu', 'marisa', 'sanae', 'koishi', 'mystia', 'remilia',
+                'yukari_laser', 'yukari_butterfly', 'clownpiece'}
+    assert set(collection['criteria']) == expected
+    assert set(presets) == {'spell_' + name for name in expected}
+    tags = load(base / 'gensokyo_danmaku/tags/item/preset_spell.json')['values']
+    en = load(resources / 'assets/gensokyo_danmaku/lang/en_us.json')
+    zh = load(resources / 'assets/gensokyo_danmaku/lang/zh_cn.json')
+    for name in expected:
+        card = 'spell_' + name
+        predicate = collection['criteria'][name]['conditions']['items'][0]
+        assert predicate == {'items': ['gensokyo_danmaku:' + card]}, name
+        assert 'gensokyo_danmaku:' + card in tags
+        model = load(resources / 'assets/gensokyo_danmaku/models/item' / (card + '.json'))
+        namespace, texture = model['textures']['layer0'].split(':')
+        assert (resources / 'assets' / namespace / 'textures' / (texture + '.png')).exists()
+        assert en['item.youkaishomecoming.' + card] and zh['item.youkaishomecoming.' + card]
+        source = (java / 'content/spell/player' / (presets[card] + '.java')).read_text('utf-8')
+        assert 'extends PlayerItemSpell' in source, card
     recipes = list(base.glob("*/recipe/*.json"))
     assert len(recipes) == 12
     for path in recipes:
@@ -69,7 +90,7 @@ def main():
         with zipfile.ZipFile(args.jar) as jar:
             for path in checked:
                 assert jar.read(path.relative_to(resources).as_posix()) == path.read_bytes(), path
-    print("PASS: spell progression paths, parents, exact tier predicates, rewards and 12 recipe resources" +
+    print("PASS: spell progression/collection paths, nine native card registrations/models/languages, exact tier predicates, rewards and 12 recipes" +
           ("; built jar matches sources" if args.jar else ""))
 
 

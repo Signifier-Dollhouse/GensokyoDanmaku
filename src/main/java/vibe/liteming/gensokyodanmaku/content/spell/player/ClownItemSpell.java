@@ -6,7 +6,7 @@ import dev.xkmc.danmakuapi.api.DanmakuLaser;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.l2serial.serialization.marker.SerialField;
 import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
-import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerItemSpell;
 import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
 import dev.xkmc.danmakuapi.content.spell.spellcard.Ticker;
 import dev.xkmc.danmakuapi.content.spell.spellcard.TrailAction;
@@ -15,7 +15,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.phys.Vec3;
 
 @SerialClass
-public class ClownItemSpell extends ItemSpell {
+public class ClownItemSpell extends PlayerItemSpell {
 
 	private static final int DUR = 60;
 

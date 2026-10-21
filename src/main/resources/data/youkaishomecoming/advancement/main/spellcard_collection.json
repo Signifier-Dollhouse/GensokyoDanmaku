@@ -6,13 +6,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:hakurei_reimu"
-              }
-            }
+              "gensokyo_danmaku:spell_reimu"
+            ]
           }
         ]
       },
@@ -23,13 +18,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:kirisame_marisa"
-              }
-            }
+              "gensokyo_danmaku:spell_marisa"
+            ]
           }
         ]
       },
@@ -40,13 +30,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:kochiya_sanae"
-              }
-            }
+              "gensokyo_danmaku:spell_sanae"
+            ]
           }
         ]
       },
@@ -57,13 +42,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:koishi_komeiji"
-              }
-            }
+              "gensokyo_danmaku:spell_koishi"
+            ]
           }
         ]
       },
@@ -74,13 +54,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:mystia_lorelei"
-              }
-            }
+              "gensokyo_danmaku:spell_mystia"
+            ]
           }
         ]
       },
@@ -91,13 +66,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:remilia_scarlet"
-              }
-            }
+              "gensokyo_danmaku:spell_remilia"
+            ]
           }
         ]
       },
@@ -108,13 +78,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:yukari_yakumo"
-              }
-            }
+              "gensokyo_danmaku:spell_yukari_laser"
+            ]
           }
         ]
       },
@@ -125,13 +90,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:yukari_yakumo"
-              }
-            }
+              "gensokyo_danmaku:spell_yukari_butterfly"
+            ]
           }
         ]
       },
@@ -142,13 +102,8 @@
         "items": [
           {
             "items": [
-              "gensokyo_danmaku:dynamic_spell"
-            ],
-            "predicates": {
-              "minecraft:custom_data": {
-                "spell_id": "touhou_little_maid:clownpiece"
-              }
-            }
+              "gensokyo_danmaku:spell_clownpiece"
+            ]
           }
         ]
       },
@@ -163,7 +118,7 @@
     "frame": "challenge",
     "hidden": true,
     "icon": {
-      "item": "gensokyo_danmaku:ex_spell_aura"
+      "id": "gensokyo_danmaku:ex_spell_aura"
     },
     "show_toast": true,
     "title": {

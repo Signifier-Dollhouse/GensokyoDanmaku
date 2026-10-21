@@ -6,7 +6,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.mover.AttachedMover;
 import dev.xkmc.l2library.content.raytrace.RayTraceUtil;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
-import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerItemSpell;
 import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
 import dev.xkmc.danmakuapi.content.spell.spellcard.Ticker;
 import net.minecraft.util.Mth;
@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 @SerialClass
-public class KoishiItemSpell extends ItemSpell {
+public class KoishiItemSpell extends PlayerItemSpell {
 
 	@Override
 	public void start(LivingEntity player, @Nullable LivingEntity target) {

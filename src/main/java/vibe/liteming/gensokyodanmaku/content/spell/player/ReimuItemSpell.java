@@ -6,7 +6,7 @@ import dev.xkmc.danmakuapi.content.spell.mover.RectMover;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.l2serial.serialization.marker.SerialField;
 import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
-import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerItemSpell;
 import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
 import dev.xkmc.danmakuapi.content.spell.spellcard.Ticker;
 import net.minecraft.world.entity.LivingEntity;
@@ -16,7 +16,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 @SerialClass
-public class ReimuItemSpell extends ItemSpell {
+public class ReimuItemSpell extends PlayerItemSpell {
 
 	@Override
 	public void start(LivingEntity player, @Nullable LivingEntity target) {

@@ -171,7 +171,7 @@ public final class GrazeHelper {
 	}
 
 	public static boolean castSpell(ServerPlayer player, ItemStack stack) {
-		if (stack.getItem() instanceof DynamicSpellItem spell) {
+		if (stack.getItem() instanceof ISpellItem spell) {
 			return spell.castSpell(stack, player, !player.getAbilities().instabuild, true);
 		}
 		return false;

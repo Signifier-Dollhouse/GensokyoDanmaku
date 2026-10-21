@@ -9,7 +9,7 @@ import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.l2serial.serialization.marker.SerialField;
 import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
-import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerItemSpell;
 import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
 import dev.xkmc.danmakuapi.content.spell.mover.ZeroMover;
 import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
@@ -19,7 +19,7 @@ import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.phys.Vec3;
 
 @SerialClass
-public class SanaeItemSpell extends ItemSpell {
+public class SanaeItemSpell extends PlayerItemSpell {
 
 	@SerialField
 	private int tick = 0;

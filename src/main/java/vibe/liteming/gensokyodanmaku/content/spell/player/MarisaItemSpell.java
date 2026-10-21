@@ -7,7 +7,7 @@ import dev.xkmc.l2library.content.raytrace.RayTraceUtil;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
 import dev.xkmc.l2serial.serialization.marker.SerialField;
 import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
-import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
+import vibe.liteming.gensokyodanmaku.content.spell.item.PlayerItemSpell;
 import vibe.liteming.gensokyodanmaku.content.spell.mover.AttachedFreeRotMover;
 import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
 import dev.xkmc.danmakuapi.content.spell.spellcard.Ticker;
@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 @SerialClass
-public class MarisaItemSpell extends ItemSpell {
+public class MarisaItemSpell extends PlayerItemSpell {
 
 	@Override
 	public void start(LivingEntity player, @Nullable LivingEntity target) {

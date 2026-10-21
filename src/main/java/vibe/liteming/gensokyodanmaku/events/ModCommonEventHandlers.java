@@ -34,6 +34,9 @@ public class ModCommonEventHandlers {
 		// Keep one injection point; rebuilding both vanilla tabs makes the same
 		// component-bearing stack vulnerable to NeoForge's strict duplicate check.
 		if (CreativeModeTabs.COMBAT.equals(event.getTabKey())) {
+			for (var card : vibe.liteming.gensokyodanmaku.init.registrate.GDMItems.PRESET_SPELLS) {
+				SpellItemAutoRegister.acceptParentIfMissing(event, card.asStack());
+			}
 			SpellItemAutoRegister.populateCreativeTab(event);
 		}
 	}

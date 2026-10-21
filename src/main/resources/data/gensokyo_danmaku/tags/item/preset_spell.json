@@ -1,6 +1,15 @@
 {
   "replace": false,
   "values": [
-    "gensokyo_danmaku:dynamic_spell"
+    "gensokyo_danmaku:dynamic_spell",
+    "gensokyo_danmaku:spell_reimu",
+    "gensokyo_danmaku:spell_marisa",
+    "gensokyo_danmaku:spell_sanae",
+    "gensokyo_danmaku:spell_koishi",
+    "gensokyo_danmaku:spell_mystia",
+    "gensokyo_danmaku:spell_remilia",
+    "gensokyo_danmaku:spell_yukari_laser",
+    "gensokyo_danmaku:spell_yukari_butterfly",
+    "gensokyo_danmaku:spell_clownpiece"
   ]
 }

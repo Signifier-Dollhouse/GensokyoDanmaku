@@ -24,12 +24,32 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.neoforge.common.NeoForge;
+import dev.xkmc.fastprojectileapi.entity.GrazingEntity;
+import vibe.liteming.gensokyodanmaku.events.DanmakuGrazeEvent;
 
 public final class GrazeHelper {
 
 	public static final double SPELL_TARGET_RANGE = 64.0;
 
 	private GrazeHelper() {}
+
+	/** Server-side graze settlement; mirrors YH's event and per-tick feedback ordering. */
+	public static void graze(Player player, GrazingEntity projectile) {
+		if (player.level().isClientSide()) return;
+		var cap = GrazeCapability.HOLDER.get(player);
+		if (cap.isInvul()) return;
+		if (NeoForge.EVENT_BUS.post(new DanmakuGrazeEvent(player, projectile)).isCanceled()) return;
+		if (cap.graze() && player instanceof ServerPlayer sp) {
+			GensokyoDanmaku.HANDLER.toClientPlayer(new GrazeToClient(0), sp);
+		}
+	}
+
+	/** Ordinary API item fire is locked during recovery and spell-card release. */
+	public static boolean forbidItemDanmaku(Player player) {
+		var cap = GrazeCapability.HOLDER.get(player);
+		return forbidDanmaku(player) || cap.isInvul() || cap.isWeak()
+				|| isPlayerSpellBeingCast(player);
+	}
 
 	public static boolean isPlayerSpellBeingCast(Player player) {
 		return GrazeCapability.HOLDER.get(player).isPlayerSpellActive()

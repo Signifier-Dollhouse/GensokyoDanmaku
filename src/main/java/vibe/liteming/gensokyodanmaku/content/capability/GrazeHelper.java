@@ -75,22 +75,33 @@ public final class GrazeHelper {
 	}
 
 	public static int getMaxResource(Player player) {
-		return YHModConfig.COMMON.initialResource.get();
+		int add = 0;
+		if (player != null && player.getAttributes().hasAttribute(YHAttributes.MAX_RESOURCE.holder())) {
+			add = (int) player.getAttributeValue(YHAttributes.MAX_RESOURCE.holder());
+		}
+		return YHModConfig.COMMON.danmakuMaxResource.get() + add;
 	}
 
 	public static double getEffectivePowerLevel(Player player) {
-		return Mth.clamp(GrazeCapability.HOLDER.get(player).getPower(), 0, Math.max(0, getMaxPower(player)));
+		return Mth.clamp(GrazeCapability.HOLDER.get(player).getPowerLevel(), 0, Math.max(0, getMaxPower(player)));
 	}
 
 	public static double getMaximumPowerLevel() {
-		return Math.max(0, YHModConfig.COMMON.danmakuMaxPower.get() + 500);
+		return Math.max(0, YHModConfig.COMMON.danmakuMaxPower.get() + YHAttributes.MAX_POWER_BONUS_LIMIT);
 	}
 
 	public static int getMaxPower(Player player) {
-		return YHModConfig.COMMON.danmakuMaxPower.get();
+		int add = 0;
+		if (player != null && player.getAttributes().hasAttribute(YHAttributes.MAX_POWER.holder())) {
+			add = (int) player.getAttributeValue(YHAttributes.MAX_POWER.holder());
+		}
+		return YHModConfig.COMMON.danmakuMaxPower.get() + add;
 	}
 
 	public static float getHitBoxScale(Player player) {
+		if (player != null && player.getAttributes().hasAttribute(YHAttributes.HITBOX.holder())) {
+			return (float) Math.max(0, player.getAttributeValue(YHAttributes.HITBOX.holder()));
+		}
 		return 1.0f;
 	}
 

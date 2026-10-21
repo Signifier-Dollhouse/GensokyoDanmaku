@@ -13,6 +13,8 @@ def main():
     replacements={
         'vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity':'RuntimeDanmakuBulletEntity',
         'vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity':'RuntimeDanmakuLaserEntity',
+        'vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity':'TextDanmakuEntity',
+        'dev.xkmc.danmakuapi.init.registrate.DanmakuItems':'DanmakuItems',
         'vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity':'ShooterEntity',
         'vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterData':'ShooterData',
         'vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities':'GDMEntities',
@@ -63,11 +65,19 @@ class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
  void setRetargetTarget(LivingEntity e){target=e;}
 }
 class RuntimeDanmakuLaserEntity extends ItemLaserEntity {RuntimeDanmakuLaserEntity(Object type,LivingEntity owner,Level l){super(l);this.owner=owner;}}
+class TextDanmakuEntity extends RuntimeDanmakuLaserEntity {
+ float length;String text;int color;Vec3 position;
+ TextDanmakuEntity(Object type,LivingEntity owner,Level l){super(type,owner,l);}
+ void configureText(String text,float size,int color){this.text=text;this.color=color;length=text.length()*size;}
+ @Override void setPos(Vec3 pos){position=pos;}
+}
+class DanmakuItems {enum Laser implements DanmakuLaser {PENCIL;
+ public float damage(){return 13;}public int setupLength(){return 3;}public Entry get(DyeColor c){return new Entry();}}}
 class ShooterData {}class SpellCard {}
 class ShooterEntity extends Entity {
  LivingEntity owner,target;ShooterEntity(Object type,Level l){super(l);}void setup(LivingEntity o,LivingEntity t,ShooterData d,SpellCard s){owner=o;target=t;}
 }
-class GDMEntities {static final EntryType RUNTIME_DANMAKU=new EntryType(),RUNTIME_LASER=new EntryType(),SHOOTER=new EntryType();static class EntryType{Object get(){return this;}}}
+class GDMEntities {static final EntryType RUNTIME_DANMAKU=new EntryType(),RUNTIME_LASER=new EntryType(),TEXT_DANMAKU=new EntryType(),SHOOTER=new EntryType();static class EntryType{Object get(){return this;}}}
 interface CardHolder {
  LivingEntity self();Vec3 center();Vec3 forward();Vec3 target();Vec3 targetVelocity();RandomSource random();void shoot(SimplifiedProjectile p);
  ItemBulletEntity prepareDanmaku(int n,Vec3 v,DanmakuBullet t,DyeColor c);ItemLaserEntity prepareLaser(int n,Vec3 p,Vec3 v,float len,DanmakuLaser t,DyeColor c);
@@ -102,6 +112,10 @@ public class CheckPlayerSpellHolder {
   check(shooter!=null&&shooter.owner==player&&shooter.target==target,"trail shooter is null/wrong owner");
   trail.shoot(shooter);check(world.spawned.contains(shooter),"trail shooter never spawned");
   check(trail.prepareDanmaku(30,velocity,bulletType,DyeColor.WHITE) instanceof RuntimeDanmakuBulletEntity,"trail drops runtime factories");
+  var text=trail.prepareTextDanmaku(40,velocity,velocity,.4f,"ABC",0xff123456);
+  check(text.owner==player&&text.damage==13&&text.life==40&&text.setupLength==3,"text owner/typed damage/setup missing");
+  check(text.text.equals("ABC")&&text.color==0xff123456&&text.position.y==-1,"text factory lost content/beam anchor");
+  trail.shoot(text);check(spell.cache.contains(text)&&world.spawned.contains(text),"text bypassed player cache/spawn");
   System.out.println("PASS: player/trail runtime factories, damage, callback holder, targets, cache and shooter forwarding");
  }
 }

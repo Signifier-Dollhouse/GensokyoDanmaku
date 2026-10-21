@@ -258,6 +258,19 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 	}
 
 	@Override
+	public vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity prepareTextDanmaku(
+			int life, Vec3 pos, Vec3 dir, float size, String text, int textColor) {
+		var danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity(
+				GDMEntities.TEXT_DANMAKU.get(), fakeCaster, level);
+		danmaku.configureText(text, size, textColor);
+		var type = dev.xkmc.danmakuapi.init.registrate.DanmakuItems.Laser.PENCIL;
+		danmaku.setup(getDamage(type), life, danmaku.length, true, dir);
+		danmaku.setPos(pos.subtract(0, danmaku.getBbHeight() / 2.0, 0));
+		danmaku.setupLength = type.setupLength();
+		return danmaku;
+	}
+
+	@Override
 	public void shoot(SimplifiedProjectile danmaku) {
 		if (danmaku instanceof Entity e) {
 			shoot(e);
@@ -1365,6 +1378,12 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 		@Override
 		public ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 vec, float len, DanmakuLaser type, DyeColor color) {
 			return holder.prepareLaser(life, pos, vec, len, type, color);
+		}
+
+		@Override
+		public vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity prepareTextDanmaku(
+				int life, Vec3 pos, Vec3 dir, float size, String text, int textColor) {
+			return holder.prepareTextDanmaku(life, pos, dir, size, text, textColor);
 		}
 
 		@Override

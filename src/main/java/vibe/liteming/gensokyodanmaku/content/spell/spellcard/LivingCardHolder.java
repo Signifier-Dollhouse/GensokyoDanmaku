@@ -89,6 +89,18 @@ public interface LivingCardHolder extends CardHolder {
 		self().level().addFreshEntity(danmaku);
 	}
 
+	default vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity prepareTextDanmaku(
+			int life, Vec3 pos, Vec3 dir, float size, String text, int textColor) {
+		var danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity(
+				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.TEXT_DANMAKU.get(), shooter(), self().level());
+		danmaku.configureText(text, size, textColor);
+		var type = dev.xkmc.danmakuapi.init.registrate.DanmakuItems.Laser.PENCIL;
+		danmaku.setup(getDamage(type), life, danmaku.length, true, dir);
+		danmaku.setPos(pos.subtract(0, danmaku.getBbHeight() / 2.0, 0));
+		danmaku.setupLength = type.setupLength();
+		return danmaku;
+	}
+
 	@Override
 	default DamageSource getDanmakuDamageSource(IDanmakuEntity danmaku) {
 		return DanmakuDamageTypes.danmaku(danmaku);

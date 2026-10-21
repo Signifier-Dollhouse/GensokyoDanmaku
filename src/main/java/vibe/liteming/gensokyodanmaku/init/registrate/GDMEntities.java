@@ -5,6 +5,8 @@ import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.EntitySpellProxyEntity;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity;
+import vibe.liteming.gensokyodanmaku.client.render.danmaku.TextDanmakuRenderer;
 import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity;
 import vibe.liteming.gensokyodanmaku.client.render.danmaku.ItemBulletRenderer;
 import vibe.liteming.gensokyodanmaku.client.render.danmaku.ItemLaserRenderer;
@@ -19,6 +21,7 @@ public class GDMEntities {
 	public static final EntityEntry<EntitySpellProxyEntity> ENTITY_SPELL_PROXY;
 	public static final EntityEntry<RuntimeDanmakuBulletEntity> RUNTIME_DANMAKU;
 	public static final EntityEntry<RuntimeDanmakuLaserEntity> RUNTIME_LASER;
+	public static final EntityEntry<TextDanmakuEntity> TEXT_DANMAKU;
 	public static final EntityEntry<vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity> SPELL_CERTIFICATION;
 
 	static {
@@ -48,6 +51,11 @@ public class GDMEntities {
 				.<RuntimeDanmakuLaserEntity>entity("runtime_laser", RuntimeDanmakuLaserEntity::new, MobCategory.MISC)
 				.properties(e -> e.sized(0.4f, 0.4f).clientTrackingRange(4).updateInterval(1 << 16))
 				.renderer(() -> ItemLaserRenderer::new)
+				.register();
+		TEXT_DANMAKU = GensokyoDanmaku.REGISTRATE
+				.<TextDanmakuEntity>entity("text_danmaku", TextDanmakuEntity::new, MobCategory.MISC)
+				.properties(e -> e.sized(0.4f, 0.4f).clientTrackingRange(4).updateInterval(1 << 16))
+				.renderer(() -> TextDanmakuRenderer::new)
 				.register();
 		SPELL_CERTIFICATION = GensokyoDanmaku.REGISTRATE
 				.<vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity>entity("spell_certification", vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity::new, MobCategory.MISC)

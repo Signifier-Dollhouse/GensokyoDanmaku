@@ -1,6 +1,9 @@
 package vibe.liteming.gensokyodanmaku.content.spell.action;
 
-import dev.xkmc.danmakuapi.init.registrate.DanmakuItems;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder;
+import vibe.liteming.gensokyodanmaku.content.spell.runtime.DanmakuEntityHelper;
+import vibe.liteming.gensokyodanmaku.util.GlyphRuns;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -41,10 +44,10 @@ public record FireTextDanmakuAction(
 		Optional<DanmakuDamageType> damageType
 ) implements SpellAction {
 
-	public static final float DEFAULT_SIZE = 0.5f;
+	public static final float DEFAULT_SIZE = TextDanmakuEntity.DEFAULT_SIZE;
 
 	public static float computeAutoLength(String text, float size) {
-		return Math.max(0.1f, text.length() * size);
+		return TextDanmakuEntity.computeAutoLength(text, size);
 	}
 
 	public static final Codec<FireTextDanmakuAction> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -138,22 +141,23 @@ public record FireTextDanmakuAction(
 	}
 
 	private static String[] splitCodePoints(String text) {
-		int n = text.codePointCount(0, text.length());
-		String[] ans = new String[n];
-		int idx = 0;
-		for (int pos = 0; pos < text.length();) {
-			int cp = text.codePointAt(pos);
-			ans[idx++] = new String(Character.toChars(cp));
-			pos += Character.charCount(cp);
-		}
-		return ans;
+		return GlyphRuns.split(text);
 	}
 
 	
 
 	private void spawn(SpellContext ctx, CardHolder holder, int life, Vec3 pos, Vec3 dir, Vec3 baseDir, float size, String str, String backStr, float rollDeg) {
-		float len = computeAutoLength(str, size);
-		var e = holder.prepareLaser(life, pos, dir, len, DanmakuItems.Laser.LASER, net.minecraft.world.item.DyeColor.WHITE);
+		LivingCardHolder living = holder instanceof LivingCardHolder lch
+				? lch : new TrailCardHolder(holder, pos, dir);
+		var e = living.prepareTextDanmaku(life, pos, dir, size, str, textColor);
+		e.backText = backStr;
+		e.perChar = perChar;
+		e.roll = rollDeg;
+		var data = DanmakuEntityHelper.getOrCreate(e);
+		data.damageTypeOverride = damageType.orElse(null);
+		data.color = new vibe.liteming.gensokyodanmaku.content.spell.definition.DanmakuColor(textColor);
+		data.callbackLifetime = life;
+		data.visualScale = size;
 		if (setupPrepare > 0 || setupStart > 0 || setupEnd > 0) {
 			e.setupTime(setupPrepare, setupStart, life, setupEnd);
 		}

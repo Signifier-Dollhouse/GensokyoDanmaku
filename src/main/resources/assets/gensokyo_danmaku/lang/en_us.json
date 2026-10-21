@@ -1,4 +1,5 @@
 {
+  "entity.gensokyo_danmaku.text_danmaku": "Text Danmaku",
   "config.youkaishomecoming.common.companion_flight": "Companion Flight",
   "config.youkaishomecoming.common.companion_flight.tooltip": "Default native companion Goal motion; per-entity script settings take precedence",
   "config.youkaishomecoming.common.companion_flight.targetMode": "Target Frame",

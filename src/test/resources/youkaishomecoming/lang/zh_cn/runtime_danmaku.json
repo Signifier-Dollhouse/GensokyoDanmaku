@@ -1,4 +1,5 @@
 {
+  "entity.gensokyo_danmaku.text_danmaku": "文字弹幕",
   "gensokyo_danmaku.spell.snapshot_confirm.saved": "卡面立绘已成功保存并应用！",
   "gensokyo_danmaku.spell.cancelled": "已手动取消当前符卡施放",
   "item.gensokyo_danmaku.non_spell_aura": "非符灵气",

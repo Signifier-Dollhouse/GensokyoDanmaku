@@ -97,6 +97,14 @@ public class TrailCardHolder implements LivingCardHolder {
 	}
 
 	@Override
+	public vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity prepareTextDanmaku(
+			int life, Vec3 pos, Vec3 dir, float size, String text, int textColor) {
+		return delegate instanceof LivingCardHolder living
+				? living.prepareTextDanmaku(life, pos, dir, size, text, textColor)
+				: LivingCardHolder.super.prepareTextDanmaku(life, pos, dir, size, text, textColor);
+	}
+
+	@Override
 	public LivingEntity self() {
 		return delegate.self();
 	}

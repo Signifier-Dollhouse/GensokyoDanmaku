@@ -329,6 +329,12 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 	}
 
 	@Override
+	public vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity prepareTextDanmaku(
+			int life, Vec3 pos, Vec3 dir, float size, String text, int textColor) {
+		return ignoreSelf(LivingCardHolder.super.prepareTextDanmaku(life, pos, dir, size, text, textColor));
+	}
+
+	@Override
 	public @Nullable LivingEntity targetEntity() {
 		return target;
 	}

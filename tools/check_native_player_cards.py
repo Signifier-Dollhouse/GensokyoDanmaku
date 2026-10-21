@@ -20,7 +20,8 @@ def main():
     clock_methods = '\n'.join(method(clock, s) for s in (
         'public void start(', 'public boolean tick(', 'private void updateTargetPosition('
     )).replace('@Nullable ', '')
-    dispatcher = method(helper, 'public static boolean castSpell(ServerPlayer player, ItemStack stack)')
+    dispatcher = method(helper, 'public static boolean castSpell(ServerPlayer player, ItemStack stack)').replace(
+        'vibe.liteming.gensokyodanmaku.content.spell.client.', '')
     java = r'''
 import java.util.*;
 import java.util.function.*;
@@ -34,15 +35,17 @@ class Player extends LivingEntity {boolean permission=true,forbidden,fireLocked,
  static class Abilities {boolean instabuild;}}
 class ServerLevel {}
 class ServerPlayer extends Player {int cooldowns;final ServerLevel level=new ServerLevel();
- ServerLevel serverLevel(){return level;}ServerPlayer getCooldowns(){return this;}
+ ServerLevel serverLevel(){return level;}ServerPlayer getCooldowns(){return this;}boolean isOnCooldown(Object item){return false;}
  void addCooldown(Object item,int ticks){if(ticks!=60)throw new AssertionError();cooldowns++;}}
 class ItemStack {final Object item;int count=1;boolean singleUse;
- ItemStack(Object i){item=i;}Object getItem(){return item;}void shrink(int n){count-=n;}}
+ ItemStack(Object i){item=i;}ItemStack copyWithCount(int n){var s=new ItemStack(item);s.count=n;return s;}Object getItem(){return item;}void shrink(int n){count-=n;}}
 interface ISpellItem {boolean castSpell(ItemStack s,Player p,boolean consume,boolean cooldown);}
 class SpellPermissionService {static boolean canCastWithMessage(Player p){return p.permission;}}
 class SpellItemCost {static int attempts;static boolean affordable=true;
  static boolean tryPay(ServerPlayer p,int duration){attempts++;return affordable;}}
-class DynamicSpellItem {static ItemStack getTag(ItemStack s){return s;}}
+class DynamicSpellItem {static boolean isNonSpell(ItemStack s){return false;}static ItemStack getTag(ItemStack s){return s;}}
+record SpellCardActivationToClient(ItemStack stack) {}
+class GensokyoDanmaku {static final GensokyoDanmaku HANDLER=new GensokyoDanmaku();void toClientPlayer(Object message,ServerPlayer player){}}
 class YHModConfig {static final YHModConfig COMMON=new YHModConfig();
  final YHModConfig playerSpellCooldown=this;int get(){return 60;}}
 class SpellContainer {static int casts;static String key;static LivingEntity target;

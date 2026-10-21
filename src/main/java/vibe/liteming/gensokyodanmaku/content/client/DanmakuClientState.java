@@ -93,7 +93,8 @@ public final class DanmakuClientState {
 			ItemStack stack = inventory.getItem(i);
 			if (isCastableSpellStack(player, stack)) return stack;
 		}
-		return ItemStack.EMPTY;
+		return vibe.liteming.gensokyodanmaku.compat.curios.CuriosSpellCards.findFirstSpellItem(
+				player, stack -> isCastableSpellStack(player, stack));
 	}
 
 	private static boolean isCastableSpellStack(Player player, ItemStack stack) {

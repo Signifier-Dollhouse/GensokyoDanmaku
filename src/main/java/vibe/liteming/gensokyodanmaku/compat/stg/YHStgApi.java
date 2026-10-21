@@ -153,7 +153,7 @@ public final class YHStgApi {
 		return GrazeHelper.castSpell(player, stack);
 	}
 
-	/** Cast the first available card (offhand, main hand, inventory, then Curios). */
+	/** Cast the first available card (main hand, offhand, inventory, then Curios). */
 	public static boolean castSpell(ServerPlayer player) {
 		return GrazeHelper.castSpell(player);
 	}

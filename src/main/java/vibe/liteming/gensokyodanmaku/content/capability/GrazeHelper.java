@@ -2,6 +2,9 @@ package vibe.liteming.gensokyodanmaku.content.capability;
 
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.ISpellItem;
+import vibe.liteming.gensokyodanmaku.content.item.danmaku.SpellItemCost;
+import vibe.liteming.gensokyodanmaku.compat.curios.CuriosSpellCards;
+import java.util.function.Predicate;
 import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
 import vibe.liteming.gensokyodanmaku.compat.stg.event.StgCombatEvent;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
@@ -146,25 +149,36 @@ public final class GrazeHelper {
 	}
 
 	public static boolean hasSpellCard(Player player) {
-		if (player == null) return false;
-		if (player.isCreative() || player.hasPermissions(2)) return true;
-		if (isSpellStack(player.getMainHandItem()) || isSpellStack(player.getOffhandItem())) return true;
+		return !findSpellItem(player, stack -> isAvailableSpellStack(player, stack, true)).isEmpty();
+	}
+
+	/** YH hand/inventory/Curios selection order, shared by entry, casts and bombs. */
+	private static ItemStack findSpellItem(Player player, Predicate<ItemStack> predicate) {
+		if (player == null) return ItemStack.EMPTY;
+		ItemStack main = player.getMainHandItem();
+		if (predicate.test(main)) return main;
+		ItemStack off = player.getOffhandItem();
+		if (predicate.test(off)) return off;
 		for (var stack : player.getInventory().items) {
-			if (isSpellStack(stack)) return true;
+			if (predicate.test(stack)) return stack;
 		}
-		return false;
+		return CuriosSpellCards.findFirstSpellItem(player, predicate);
+	}
+
+	public static ItemStack findSpellCard(Player player) {
+		return findSpellItem(player, stack -> isAvailableSpellStack(player, stack, false));
+	}
+
+	private static boolean isAvailableSpellStack(Player player, ItemStack stack, boolean forCombatEntry) {
+		if (!isSpellStack(stack) || !(stack.getItem() instanceof ISpellItem)) return false;
+		if (stack.getItem() instanceof DynamicSpellItem && DynamicSpellItem.isNonSpell(stack)) return false;
+		if (GrazeCapability.HOLDER.get(player).isSpellCardUnavailable(spellCardKey(stack))) return false;
+		return !(player instanceof ServerPlayer sp) || (forCombatEntry
+				? SpellItemCost.canAffordCombatEntry(sp, stack) : SpellItemCost.canAfford(sp, stack));
 	}
 
 	public static ItemStack findNonSpell(Player player) {
-		if (player == null) return ItemStack.EMPTY;
-		ItemStack main = player.getMainHandItem();
-		if (isAvailableNonSpell(main)) return main;
-		ItemStack off = player.getOffhandItem();
-		if (isAvailableNonSpell(off)) return off;
-		for (var stack : player.getInventory().items) {
-			if (isAvailableNonSpell(stack)) return stack;
-		}
-		return ItemStack.EMPTY;
+		return findSpellItem(player, GrazeHelper::isAvailableNonSpell);
 	}
 
 	private static boolean isAvailableNonSpell(ItemStack stack) {
@@ -173,16 +187,19 @@ public final class GrazeHelper {
 	}
 
 	public static boolean castSpell(ServerPlayer player) {
-		ItemStack stack = vibe.liteming.gensokyodanmaku.content.client.DanmakuClientState.findNextCastableSpellCard(player);
-		if (stack.isEmpty()) return false;
-		return castSpell(player, stack);
+		return castSpell(player, findSpellCard(player));
 	}
 
 	public static boolean castSpell(ServerPlayer player, ItemStack stack) {
-		if (stack.getItem() instanceof ISpellItem spell) {
-			return spell.castSpell(stack, player, !player.getAbilities().instabuild, true);
-		}
-		return false;
+		boolean nonSpell = stack.getItem() instanceof DynamicSpellItem && DynamicSpellItem.isNonSpell(stack);
+		if (!nonSpell && forbidSpellCardWithMessage(player)) return false;
+		if (!(stack.getItem() instanceof ISpellItem spell)) return false;
+		if (player.getCooldowns().isOnCooldown(stack.getItem())) return false;
+		ItemStack activation = stack.copyWithCount(1);
+		boolean success = spell.castSpell(stack, player, !player.getAbilities().instabuild, true);
+		if (success) GensokyoDanmaku.HANDLER.toClientPlayer(
+				new vibe.liteming.gensokyodanmaku.content.spell.client.SpellCardActivationToClient(activation), player);
+		return success;
 	}
 
 	public static boolean tryToggleManualCombat(Player player) {
@@ -241,10 +258,7 @@ public final class GrazeHelper {
 					&& !GrazeCapability.HOLDER.get(player).isSpellCardUnavailable(spellCardKey(stack))
 					&& vibe.liteming.gensokyodanmaku.content.item.danmaku.SpellItemCost.canAfford(player, stack);
 		};
-		if (usable.test(player.getMainHandItem())) return player.getMainHandItem();
-		if (usable.test(player.getOffhandItem())) return player.getOffhandItem();
-		for (ItemStack stack : player.getInventory().items) if (usable.test(stack)) return stack;
-		return ItemStack.EMPTY;
+		return findSpellItem(player, usable);
 	}
 
 	public static PlayerDanmakuPolicy.TargetDisposition classifyPlayerSpellTarget(Class<?> entityClass, boolean playerHasTeam) {

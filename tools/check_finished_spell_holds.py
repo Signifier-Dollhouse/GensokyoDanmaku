@@ -15,6 +15,10 @@ def main():
     driver = (BASE / 'content/spell/runtime/MobSpellDriver.java').read_text('utf-8')
     tick = method(driver, 'public boolean tick()').replace(
         'vibe.liteming.gensokyodanmaku.init.registrate.YHEffects', 'YHEffects')
+    stop = method(driver, 'public void stop(boolean eraseProjectiles)').replace(
+        'vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints', 'YsmSpellHints')
+    getter = method(driver, 'public @Nullable SpellRuntime getSpellRuntime()').replace(
+        '@Nullable ', '').replace('SpellRuntime', 'Runtime')
     proxy = (BASE / 'content/entity/danmaku/DanmakuProxyEntity.java').read_text('utf-8')
     release = method(proxy, 'if (runtime != null && generationStopped)')
     finish = method(proxy, 'if (SpellProxyLifecycle.shouldFinishStoppedGeneration(')
@@ -31,6 +35,7 @@ class LivingEntity {
 class Mob extends LivingEntity {Look getLookControl(){return new Look();}static class Look{void setLookAt(LivingEntity e,float a,float b){}}}
 class Player extends LivingEntity {}
 class YHEffects{static final Effect BEATEN=new Effect();static class Effect{Object holder(){return this;}}}
+class YsmSpellHints{static void clearRuntime(Object runtime){}}
 class Runtime {
  boolean finished=true;int remaining=2,casts,delayed;Runnable release=()->{};
  boolean isFinished(){return finished;}boolean hasPendingHoldActions(){return remaining>0;}
@@ -42,11 +47,13 @@ class Holder {
 }
 class Driver {
  LivingEntity host=new LivingEntity(),target=new LivingEntity();Runtime runtime=new Runtime();
- final Holder danmakuHolder=new Holder();boolean active=true;Object activeTargetId;int spellTickCount,stops,syncs,erases;
- void stop(){stops++;active=false;runtime=null;}void resetSpellProgress(){}
+ final Holder danmakuHolder=new Holder();boolean active=true;Object activeTargetId;int spellTickCount,stops,syncs,erases;float spellHealth;
+ void stop(){stops++;stop(true);}void resetSpellProgress(){}void clearTemporarySpellCircle(){}
  void closeCombatSession(){}LivingEntity targetEntity(){return target;}void updateCombatSession(LivingEntity target){}
  void applySpellMovement(){}void syncSpellState(){syncs++;}void eraseDanmaku(Player player){erases++;}
  TICK
+ STOP
+ GETTER
 }
 class Proxy {
  Runtime runtime=new Runtime();boolean generationStopped=true,removed;final Holder danmakuHolder=new Holder();
@@ -72,6 +79,15 @@ public class Check {
   check(!driver.tick() && driver.stops==1 && runtime.casts==0,"finished runtime restarted or leaked");
   var active=new Driver();active.runtime.finished=false;
   check(active.tick() && active.runtime.casts==1 && active.runtime.delayed==0,"active runtime path changed");
+  var draining=new Driver();var retainedRuntime=draining.runtime;retainedRuntime.finished=false;
+  draining.stop(false);
+  check(draining.getRuntime()==null && draining.runtime==retainedRuntime,"stopped runtime lost callbacks or exposed active spell");
+  check(draining.tick() && retainedRuntime.delayed==1 && retainedRuntime.casts==0,"explicit stop skipped held release or restarted cast loop");
+  check(!draining.tick() && retainedRuntime.delayed==2,"explicit stop leaked after release drained");
+  var clearing=new Driver();clearing.danmakuHolder.bullets=2;clearing.stop(true);
+  check(clearing.runtime==null && !clearing.tick() && clearing.danmakuHolder.isEmpty(),"clear stop retained callbacks or projectiles");
+  var beaten=new Driver();beaten.stop(false);beaten.host.beaten=true;
+  check(!beaten.tick() && beaten.runtime==null,"beaten stopped host retained pending callbacks forever");
   var player=new Proxy();player.tick();check(!player.removed && player.runtime.delayed==1,"non-spell off discarded pending release");
   player.tick();check(player.removed && player.runtime.delayed==2 && player.runtime.casts==0,"non-spell off never released or restarted pattern");
   var stopped=new Proxy();stopped.runtime=null;stopped.tick();check(stopped.removed,"null-runtime stopped proxy leaked");
@@ -84,7 +100,7 @@ public class Check {
   System.out.println("PASS: completed spell hold releases, emitted lifetime, stopped-player release/cleanup and session erase routing");
  }
 }
-'''.replace('TICK', tick).replace('RELEASE', release).replace('FINISH', finish).replace('ERASE', erase).replace('LIFECYCLE', lifecycle)
+'''.replace('TICK', tick).replace('STOP', stop).replace('GETTER', getter).replace('RELEASE', release).replace('FINISH', finish).replace('ERASE', erase).replace('LIFECYCLE', lifecycle)
     with tempfile.TemporaryDirectory(prefix='gd-finished-spell-holds-') as directory:
         path = Path(directory) / 'Check.java'
         path.write_text(java, encoding='utf-8')

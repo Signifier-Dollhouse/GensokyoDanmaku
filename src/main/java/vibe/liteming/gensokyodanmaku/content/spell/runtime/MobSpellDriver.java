@@ -49,8 +49,13 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 			stop();
 			return false;
 		}
-		if (!active && danmakuHolder.isEmpty()) return false;
+		if (!active && danmakuHolder.isEmpty()
+				&& (runtime == null || !runtime.hasPendingHoldActions())) return false;
 		if (host.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder())) {
+			if (!active) {
+				stop();
+				return false;
+			}
 			if (!danmakuHolder.isEmpty()) danmakuHolder.cleanup(host);
 			if (activeTargetId != null) resetSpellProgress();
 			closeCombatSession();
@@ -58,8 +63,9 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 			return true;
 		}
 		if (!active) {
+			if (runtime != null) runtime.tickDelayed(this);
 			danmakuHolder.tickDanmaku(host, host);
-			return !danmakuHolder.isEmpty();
+			return !danmakuHolder.isEmpty() || runtime != null && runtime.hasPendingHoldActions();
 		}
 
 		LivingEntity target = targetEntity();
@@ -105,7 +111,9 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		clearTemporarySpellCircle();
 		active = false;
 		spellHealth = 0;
-		if (runtime != null) {
+		// A non-clearing stop retains the clock and contexts of in-flight holds.
+		// Only their persistent callbacks run; the normal cast loop stays disabled.
+		if (eraseProjectiles) {
 			runtime = null;
 		}
 		syncSpellState();
@@ -245,6 +253,10 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public void shoot(SimplifiedProjectile danmaku) {
+		if (!active) {
+			danmaku.markErased(true);
+			return;
+		}
 		if (danmaku instanceof ItemBulletEntity bullet && bullet.afterExpiry != null) {
 			bullet.afterExpiry.setup(this);
 		}
@@ -260,7 +272,9 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 
 	@Override
 	public @Nullable SpellRuntime getSpellRuntime() {
-		return runtime;
+		// Draining callbacks must not expose a stopped spell to damage hooks,
+		// movement control, or registry reapply/stop queries.
+		return active ? runtime : null;
 	}
 
 	@Override
@@ -295,7 +309,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	}
 
 	private PvpDanmakuStatusToClient spellStatePacket() {
-		return runtime == null || runtime.isFinished() || runtime.getSpellMaxHealth() <= 0
+		return !active || runtime == null || runtime.isFinished() || runtime.getSpellMaxHealth() <= 0
 				|| host instanceof Mob && targetEntity() == null
 				|| host.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder())
 				? PvpDanmakuStatusToClient.clear(host.getId())

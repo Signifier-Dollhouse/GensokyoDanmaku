@@ -301,8 +301,13 @@ public class SpellContext {
 	}
 
 	public float healthRatio() {
-		var self = holder.self();
-		return self.getHealth() / self.getMaxHealth();
+		return healthRatioOf(holder.self());
+	}
+
+	/** Read the server-owned combat bar when an ordinary entity casts a spell. */
+	public static float healthRatioOf(LivingEntity entity) {
+		var driver = MobSpellManager.getDriver(entity);
+		return driver == null ? entity.getHealth() / entity.getMaxHealth() : driver.healthRatio();
 	}
 
 	public double distanceToTarget() {
@@ -398,7 +403,7 @@ public class SpellContext {
 		}
 		var target = (holder instanceof vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder lch ? lch.targetEntity() : null);
 		if (target == null) return 1.0f;
-		return target.getHealth() / target.getMaxHealth();
+		return healthRatioOf(target);
 	}
 
 	/**

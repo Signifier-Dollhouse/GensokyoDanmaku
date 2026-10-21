@@ -26,6 +26,10 @@ public interface SpellRuntimeHost extends LivingCardHolder {
 
 	void syncSpellState();
 
+	/** Initializes a host-owned segment; player/certification bars have their own owners. */
+	default void initializeSpellHealth(int maxHealth) {
+	}
+
 	/** Number of live danmaku currently owned by this spell host. */
 	default int activeDanmakuCount() {
 		return 0;

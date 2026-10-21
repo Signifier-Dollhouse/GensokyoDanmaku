@@ -2,7 +2,6 @@ package vibe.liteming.gensokyodanmaku.content.spell.action;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.world.entity.LivingEntity;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellContext;
 import net.minecraft.util.StringRepresentable;
@@ -67,7 +66,7 @@ public record SetSpellHealthAction(Mode mode, NumberProvider health,
 		int maxHealth = clamp(health.get(ctx), 1, 1_000_000);
 		int durationTicks = clamp(duration.get(ctx), 0, 1_000_000);
 		ctx.runtime().setSpellHealth(maxHealth, durationTicks, onTimeout.orElse(null), onBreak.orElse(null));
-// Spell health tracked via runtime and host
+		ctx.host().initializeSpellHealth(maxHealth);
 		ctx.host().syncSpellState();
 	}
 

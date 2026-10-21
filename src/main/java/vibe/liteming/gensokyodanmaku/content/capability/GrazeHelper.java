@@ -3,21 +3,27 @@ package vibe.liteming.gensokyodanmaku.content.capability;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.ISpellItem;
 import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
+import vibe.liteming.gensokyodanmaku.compat.stg.event.StgCombatEvent;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.init.data.YHLangData;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 import vibe.liteming.gensokyodanmaku.init.registrate.YHAttributes;
+import vibe.liteming.gensokyodanmaku.init.registrate.YHEffects;
 import vibe.liteming.gensokyodanmaku.init.registrate.YHSounds;
+import vibe.liteming.gensokyodanmaku.mixin.LivingEntityLootInvoker;
 import dev.xkmc.l2serial.network.SerialPacketBase;
 import net.minecraft.client.Minecraft;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.common.NeoForge;
 
 public final class GrazeHelper {
 
@@ -32,6 +38,31 @@ public final class GrazeHelper {
 
 	public static void onPlayerSpellCast(ServerPlayer player) {
 		GrazeCapability.HOLDER.get(player).startPlayerSpell();
+	}
+
+	/** Terminal spell-health settlement, adapted from YH's native Youkai path. */
+	public static boolean tryDanmakuDefeat(Player player, LivingEntity entity,
+			DamageSource source) {
+		if (entity instanceof Player || entity.level().isClientSide()) return false;
+		var cap = GrazeCapability.HOLDER.get(player);
+		boolean danmakuVictory = cap.isInSession(entity.getUUID());
+		if (player instanceof ServerPlayer serverPlayer) {
+			var snapshot = cap.snapshotOpponents();
+			NeoForge.EVENT_BUS.post(
+					new StgCombatEvent.Victory(
+							serverPlayer, entity, snapshot.ids(), snapshot.entities()));
+		}
+		boolean defeated = danmakuVictory && entity.addEffect(new MobEffectInstance(
+				YHEffects.BEATEN.holder(),
+				YHModConfig.COMMON.beatenDurationTicks.get(), 0));
+		if (defeated) {
+			entity.setHealth(entity.getMaxHealth());
+			entity.setLastHurtByPlayer(player);
+			((LivingEntityLootInvoker) entity)
+					.gensokyoDanmaku$dropAllDeathLoot(source);
+		}
+		cap.stopSession(entity.getUUID(), StgCombatEvent.SessionEndReason.VICTORY);
+		return defeated;
 	}
 
 	public static boolean canReceiveDanmaku(Player player) {

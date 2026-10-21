@@ -45,6 +45,16 @@ public class GeneralEventHandlers {
 		var driver = MobSpellManager.getDriver(event.getEntity());
 		if (driver != null && driver.getSpellRuntime() != null) {
 			driver.getSpellRuntime().hurt(driver, event.getSource(), event.getOriginalDamage());
+			if (driver.hasSpellHealth()) {
+				float incoming = event.getNewDamage();
+				if (!Float.isFinite(incoming) || incoming <= 0) return;
+				// Pre follows armor/magic reduction but precedes vanilla absorption.
+				// Leave exactly the absorbed part in vanilla's damage container so
+				// absorption hearts and their statistics are consumed once as usual.
+				float absorbed = Math.min(incoming, Math.max(0, event.getEntity().getAbsorptionAmount()));
+				float residual = driver.hurtSpell(event.getSource(), incoming - absorbed);
+				event.setNewDamage(absorbed + residual);
+			}
 		}
 	}
 

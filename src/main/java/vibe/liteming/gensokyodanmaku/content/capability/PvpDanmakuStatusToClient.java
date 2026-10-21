@@ -35,8 +35,11 @@ public record PvpDanmakuStatusToClient(
     }
 
     public static PvpDanmakuStatusToClient spell(Entity entity, SpellRuntime runtime) {
-        SpellProgressSnapshot progress = SpellProgressSnapshot.fromRuntime(runtime,
-                runtime == null ? 0 : runtime.getSpellMaxHealth());
+        return spell(entity, runtime, runtime == null ? 0 : runtime.getSpellMaxHealth());
+    }
+
+    public static PvpDanmakuStatusToClient spell(Entity entity, SpellRuntime runtime, int currentHealth) {
+        SpellProgressSnapshot progress = SpellProgressSnapshot.fromRuntime(runtime, currentHealth);
         return new PvpDanmakuStatusToClient(entity.getId(), true,
                 entity.getDisplayName().getString(), 0, 0, 0,
                 progress.health(), progress.segmentMaxHealth(), progress.elapsedTicks(),

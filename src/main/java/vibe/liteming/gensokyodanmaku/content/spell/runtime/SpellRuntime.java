@@ -506,7 +506,7 @@ public class SpellRuntime {
 			return false;
 		}
 		postSpellHealthEvent(holder, outcome, source);
-		float healthRatio = holder.self().getHealth() / holder.self().getMaxHealth();
+		float healthRatio = SpellContext.healthRatioOf(holder.self());
 		SpellContext ctx = new SpellContext(holder, definition, this, definition.difficulty.resolve(healthRatio));
 		if (target instanceof SpellActions.ForcePhase || target instanceof SpellActions.ForceSpell) {
 			completeCurrentSpellHealth();
@@ -588,7 +588,7 @@ public class SpellRuntime {
 		PhaseDefinition phase = definition.getPhase(currentPhaseId);
 		if (phase == null) return;
 		enteredCurrentPhase = true;
-		float healthRatio = holder.self().getHealth() / holder.self().getMaxHealth();
+		float healthRatio = SpellContext.healthRatioOf(holder.self());
 		SpellContext ctx = new SpellContext(holder, definition, this,
 				definition.difficulty.resolve(healthRatio));
 		executeActions(ctx, phase.onEnter, false);
@@ -618,7 +618,7 @@ public class SpellRuntime {
 			targetFlyTime = 0;
 		}
 
-		float healthRatio = holder.self().getHealth() / holder.self().getMaxHealth();
+		float healthRatio = SpellContext.healthRatioOf(holder.self());
 		DifficultyModifiers diff = definition.difficulty.resolve(healthRatio);
 		SpellContext ctx = new SpellContext(holder, definition, this, diff);
 		if (!enteredCurrentPhase) {
@@ -688,7 +688,7 @@ public class SpellRuntime {
 			// Execute on_damage actions for current phase
 			PhaseDefinition phase = definition.getPhase(currentPhaseId);
 			if (phase != null && !phase.onDamage.isEmpty()) {
-				float healthRatio = holder.self().getHealth() / holder.self().getMaxHealth();
+				float healthRatio = SpellContext.healthRatioOf(holder.self());
 				DifficultyModifiers diff = definition.difficulty.resolve(healthRatio);
 				SpellContext ctx = new SpellContext(holder, definition, this, diff);
 				if (ctx.allowsCapability(SpellCapability.BOSS_ON_DAMAGE)) {
@@ -886,7 +886,7 @@ public class SpellRuntime {
 		runtime.scheduledActions.clear();
 		runtime.childRuntimes.clear();
 		runtime.resetLegacyActions(phase);
-		float healthRatio = holder.self().getHealth() / holder.self().getMaxHealth();
+		float healthRatio = SpellContext.healthRatioOf(holder.self());
 		DifficultyModifiers diff = definition.difficulty.resolve(healthRatio);
 		SpellContext ctx = new SpellContext(holder, definition, runtime, diff);
 		ctx.executeList(phase.onEnter);
@@ -1143,7 +1143,7 @@ public class SpellRuntime {
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this);
 		if (persistentScheduledActions.isEmpty()) return;
 		float healthRatio = holder == null || holder.self() == null
-				? 1.0f : holder.self().getHealth() / holder.self().getMaxHealth();
+				? 1.0f : SpellContext.healthRatioOf(holder.self());
 		DifficultyModifiers diff = definition.difficulty.resolve(healthRatio);
 		SpellContext ctx = new SpellContext(holder, definition, this, diff);
 		executeScheduledActions(persistentScheduledActions, ctx, false);

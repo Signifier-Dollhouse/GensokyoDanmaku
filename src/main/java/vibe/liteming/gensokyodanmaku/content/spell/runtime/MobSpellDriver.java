@@ -5,12 +5,14 @@ import dev.xkmc.fastprojectileapi.entity.EntityCachingUser;
 import dev.xkmc.fastprojectileapi.collision.UserCacheHolder;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.VirtualDanmakuHolder;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
+import vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper;
 import vibe.liteming.gensokyodanmaku.compat.stg.event.StgCombatEvent;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
 import vibe.liteming.gensokyodanmaku.content.capability.PvpDanmakuStatusToClient;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import dev.xkmc.danmakuapi.content.entity.ItemBulletEntity;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
@@ -33,6 +35,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	@Nullable
 	private UUID activeTargetId;
 	private boolean ownsCombatSession;
+	private float spellHealth;
 
 	public MobSpellDriver(LivingEntity host, SpellDefinition definition) {
 		this.host = host;
@@ -46,8 +49,10 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 			stop();
 			return false;
 		}
+		if (!active && danmakuHolder.isEmpty()) return false;
 		if (host.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder())) {
 			if (!danmakuHolder.isEmpty()) danmakuHolder.cleanup(host);
+			if (activeTargetId != null) resetSpellProgress();
 			closeCombatSession();
 			activeTargetId = null;
 			return true;
@@ -78,6 +83,8 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 			stop();
 			return false;
 		}
+		// Match the native YH state heartbeat, correcting client timer drift.
+		if ((host.tickCount & 15) == 0) syncSpellState();
 		return true;
 	}
 
@@ -90,6 +97,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(runtime);
 		clearTemporarySpellCircle();
 		active = false;
+		spellHealth = 0;
 		if (runtime != null) {
 			runtime = null;
 		}
@@ -109,6 +117,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		clearTemporarySpellCircle();
 		this.definition = definition;
 		this.runtime = new SpellRuntime(definition);
+		this.spellHealth = 0;
 		this.runtime.setOnPhaseChange(r -> syncSpellState());
 		this.spellTickCount = 0;
 		this.active = true;
@@ -122,6 +131,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		clearTemporarySpellCircle();
 		this.definition = runtime.getDefinition();
 		this.runtime = runtime;
+		this.spellHealth = 0;
 		runtime.setOnPhaseChange(r -> syncSpellState());
 		this.spellTickCount = 0;
 		this.active = true;
@@ -132,6 +142,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		UUID nextTargetId = target == null ? null : target.getUUID();
 		if (!Objects.equals(activeTargetId, nextTargetId)) {
 			if (activeTargetId != null) eraseDanmaku(null);
+			if (activeTargetId != null && nextTargetId == null) resetSpellProgress();
 			closeCombatSession();
 			activeTargetId = nextTargetId;
 		}
@@ -149,6 +160,14 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		ownsCombatSession = false;
 		capability.initSession(host);
 		ownsCombatSession = capability.isInSession(host.getUUID());
+	}
+
+	private void resetSpellProgress() {
+		if (runtime != null) runtime.reset();
+		spellHealth = 0;
+		spellTickCount = 0;
+		clearTemporarySpellCircle();
+		syncSpellState();
 	}
 
 	private void closeCombatSession() {
@@ -245,6 +264,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		}
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this.runtime);
 		this.runtime = runtime;
+		this.spellHealth = 0;
 		this.definition = runtime.getDefinition();
 		this.spellTickCount = 0;
 		this.active = true;
@@ -268,9 +288,68 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 	}
 
 	private PvpDanmakuStatusToClient spellStatePacket() {
-		return runtime == null
+		return runtime == null || runtime.isFinished() || runtime.getSpellMaxHealth() <= 0
+				|| host instanceof Mob && targetEntity() == null
+				|| host.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder())
 				? PvpDanmakuStatusToClient.clear(host.getId())
-				: PvpDanmakuStatusToClient.spell(host, runtime);
+				: PvpDanmakuStatusToClient.spell(host, runtime, (int) Math.ceil(spellHealth));
+	}
+
+	@Override
+	public void initializeSpellHealth(int maxHealth) {
+		if (!(host instanceof Player)) spellHealth = maxHealth;
+	}
+
+	public boolean hasSpellHealth() {
+		return active && !(host instanceof Player) && runtime != null && runtime.getSpellMaxHealth() > 0;
+	}
+
+	public float healthRatio() {
+		// YH exposes combat progress through getHealth(), divided by the host's
+		// vanilla maximum. Preserve that expression contract for generic hosts.
+		return (hasSpellHealth() ? spellHealth : host.getHealth()) / host.getMaxHealth();
+	}
+
+	/** Damage after armor and absorption. Returns only the damage still owed to vanilla HP. */
+	public float hurtSpell(DamageSource source, float damage) {
+		if (!hasSpellHealth()) return damage;
+		if (!Float.isFinite(damage) || damage <= 0) return 0;
+		spellHealth = Math.max(0, spellHealth - damage);
+		if (spellHealth > 0) {
+			syncSpellState();
+			return 0;
+		}
+		// Preserve the upstream order: on_damage has already run, then on_break,
+		// and only a terminal segment can settle the fight.
+		if (runtime.triggerSpellHealthBreak(this, source)) {
+			syncSpellState();
+			return 0;
+		}
+		return settleSpellDefeat(source) ? 0 : host.getHealth();
+	}
+
+	@Override
+	public void settleSpellHealthTimeout() {
+		if (host instanceof Player) {
+			stop();
+			return;
+		}
+		DamageSource source = targetEntity() instanceof Player player
+				? host.damageSources().playerAttack(player) : host.damageSources().generic();
+		if (!settleSpellDefeat(source)) {
+			// The runtime has stopped before this hit, so it cannot consume its own
+			// terminal damage or invoke on_damage/on_break a second time.
+			host.hurt(source, Float.MAX_VALUE);
+		}
+	}
+
+	private boolean settleSpellDefeat(DamageSource source) {
+		boolean defeated = false;
+		if (source.getEntity() instanceof Player player) {
+			defeated = GrazeHelper.tryDanmakuDefeat(player, host, source);
+		}
+		stop(true);
+		return defeated;
 	}
 
 	@Override

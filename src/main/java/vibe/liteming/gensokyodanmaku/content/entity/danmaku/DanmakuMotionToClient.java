@@ -20,6 +20,10 @@ public record DanmakuMotionToClient(Reset[] resets) implements SerialPacketBase<
 
 	public static void send(LivingEntity host, List<? extends SimplifiedProjectile> projectiles) {
 		if (!(host.level() instanceof ServerLevel level)) return;
+		var viewers = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(host.blockPosition()), false);
+		// Do not consume authoritative resets until there is a client to receive them.
+		// A player can enter tracking range after the reset was produced.
+		if (viewers.isEmpty()) return;
 		var changed = new ArrayList<Reset>();
 		for (var projectile : projectiles) {
 			if (projectile instanceof RuntimeDanmakuBulletEntity bullet) {
@@ -28,7 +32,6 @@ public record DanmakuMotionToClient(Reset[] resets) implements SerialPacketBase<
 			}
 		}
 		if (changed.isEmpty()) return;
-		var viewers = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(host.blockPosition()), false);
 		for (int start = 0; start < changed.size(); start += DanmakuNetwork.MAX_PER_PACKET) {
 			var packet = new DanmakuMotionToClient(changed.subList(start,
 					Math.min(start + DanmakuNetwork.MAX_PER_PACKET, changed.size())).toArray(Reset[]::new));

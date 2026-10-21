@@ -437,7 +437,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		weak = Math.max(weak, invul);
 		if (player instanceof ServerPlayer sp) {
 			GensokyoDanmaku.HANDLER.toClientPlayer(new GrazeHelper.GrazeToClient(1), sp);
-			SpellContainer.clear(sp);
+			SpellContainer.clearCombat(sp);
 		}
 		if (life < SHARD) {
 			if (source != null && NeoForge.EVENT_BUS.post(new DanmakuLastHitEvent(player, source)).isCanceled()) {
@@ -634,7 +634,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		if (enabled) {
 			if (!isInDanmakuCombat()) {
 				if (player instanceof ServerPlayer sp) {
-					SpellContainer.clear(sp);
+					SpellContainer.clearOutsideCombat(sp);
 				}
 				initStatus();
 			}
@@ -944,7 +944,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		spellPermissionOverride = level;
 		spellPermissionLevel = level;
 		if (level == 0 && player instanceof ServerPlayer serverPlayer) {
-			SpellContainer.clear(serverPlayer);
+			SpellContainer.clearSpellCasts(serverPlayer);
 		}
 		dirty = true;
 		sync();
@@ -1151,8 +1151,18 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 
 	private int eraseActiveDanmakuForHit(@Nullable LivingEntity source) {
 		int erased = eraseActiveDanmaku(0, true);
+		// A command-bound proxy may sit outside the player's host search area.
+		// Clear the actual source's output as part of the same hit transition.
+		if (source != null && player.level() instanceof ServerLevel sl) {
+			for (EntitySpellProxyEntity proxy : sl.getEntitiesOfClass(EntitySpellProxyEntity.class,
+					source.getBoundingBox().inflate(2))) {
+				if (proxy.owner() == source && proxy.targetEntity() == player) {
+					erased += proxy.eraseAllDanmakuAndCount(player);
+				}
+			}
+		}
 		if (source instanceof ServerPlayer sp) {
-			SpellContainer.clear(sp);
+			SpellContainer.clearCombat(sp);
 		}
 		return erased;
 	}
@@ -1222,7 +1232,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 
 		for (UUID opponentId : playerOpponents) {
 			if (level.getEntity(opponentId) instanceof ServerPlayer opponent) {
-				SpellContainer.clear(opponent);
+				SpellContainer.clearCombat(opponent);
 			}
 		}
 
@@ -1293,7 +1303,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 			if (player.level() instanceof ServerLevel level) {
 				for (UUID opponentId : playerOpponents) {
 					if (level.getEntity(opponentId) instanceof ServerPlayer opponent) {
-						SpellContainer.clear(opponent);
+						SpellContainer.clearCombat(opponent);
 					}
 				}
 			}
@@ -1316,7 +1326,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		step = 0;
 		dirty = true;
 		if (player instanceof ServerPlayer sp) {
-			SpellContainer.clear(sp);
+			SpellContainer.clearCombat(sp);
 			sync();
 		}
 	}

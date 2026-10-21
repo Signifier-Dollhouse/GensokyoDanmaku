@@ -55,7 +55,10 @@ class GensokyoDanmaku {static final Key GRAZE=new Key(); static class Key {Objec
 class PlayerCapabilityTemplate {public void onClone(Player p,boolean death){}}
 class GrazeHelper {static int getInitialResource(Player p){Objects.requireNonNull(p);return 3;}
  static int getInitialPower(Player p){Objects.requireNonNull(p);return 2;}}
-class SpellContainer {static void clear(ServerPlayer p){p.spellClears++;}}
+class SpellContainer {
+ static void clear(ServerPlayer p){p.spellClears++;}
+ static void clearCombat(ServerPlayer p){p.spellClears++;}
+}
 class ClassicControlService {static void reset(ServerPlayer p){p.controlResets++;}}
 class PlayerEvent {
  record Clone(ServerPlayer getOriginal,ServerPlayer getEntity,boolean isWasDeath){}

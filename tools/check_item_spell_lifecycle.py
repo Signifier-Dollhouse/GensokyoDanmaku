@@ -16,11 +16,20 @@ def main():
         'private void clearSpellState(', 'private void clearActiveSpellCardState(',
         'private static boolean isActiveSpellCardProxy(', 'private static void erase(',
         'public boolean tick(Player player)',
+        'public static void clear(ServerPlayer sp)',
+        'public static void clearCombat(ServerPlayer sp)',
+        'public static void clearOutsideCombat(ServerPlayer sp)',
+        'public static void clearSpellCasts(ServerPlayer sp)',
     ])
     java = r'''
 import java.util.*;
 class Player {}
-class ServerPlayer extends Player {}
+class ServerPlayer extends Player {final Container data=new Container();}
+class L2LibReg {
+ static final L2LibReg CONDITIONAL=new L2LibReg();ServerPlayer player;
+ L2LibReg type(){return this;}L2LibReg getOrCreate(ServerPlayer p){player=p;return this;}
+ Container getOrCreateData(Object key,java.util.function.Supplier<Container> factory){return player.data;}
+}
 enum SpellCardType {NORMAL, NON_SPELL}
 class SimplifiedProjectile {
  boolean valid=true; int erasures; Runnable onErase;
@@ -47,6 +56,7 @@ class GrazeCapability {
  GrazeCapability get(ServerPlayer p){return this;}void clearActiveNonSpellCard(){nonSpellClears++;}
 }
 class Container {
+ static final Object SPELL=new Object();
  List<ItemSpell> spells=new ArrayList<>();List<SimplifiedProjectile> cache=new ArrayList<>();
  List<SimplifiedProjectile> combatItemCache=new ArrayList<>(),ambientItemCache=new ArrayList<>();
  List<DanmakuProxyEntity> proxies=new ArrayList<>();String activeSpellCardKey="card";int spellBarMax=10;Object lockPos=new Object();
@@ -61,6 +71,16 @@ public class CheckItemSpellLifecycle {
  }
  public static void main(String[] args)throws Exception{
   var p=new ServerPlayer();
+  for(String scope:List.of("clear","clearCombat","clearOutsideCombat","clearSpellCasts")){
+   var owner=new ServerPlayer();var data=owner.data;
+   var combat=new SimplifiedProjectile();var ambient=new SimplifiedProjectile();
+   var proxy=new DanmakuProxyEntity(SpellCardType.NORMAL);
+   data.combatItemCache.add(combat);data.ambientItemCache.add(ambient);data.proxies.add(proxy);
+   Container.class.getDeclaredMethod(scope,ServerPlayer.class).invoke(null,owner);
+   check(combat.valid==(scope.equals("clearOutsideCombat")||scope.equals("clearSpellCasts")),scope+" wrong combat item domain");
+   check(ambient.valid==(!scope.equals("clear")&&!scope.equals("clearOutsideCombat")),scope+" wrong ambient item domain");
+   check(proxy.removed==!scope.equals("clearOutsideCombat"),scope+" wrong spell output domain");
+  }
   for(String name:List.of("clearSpellState","clearActiveSpellCardState")){
    var c=new Container();var spell=new ItemSpell();var shot=new SimplifiedProjectile();
    spell.shots.add(shot);c.spells.add(spell);var loose=new SimplifiedProjectile();c.cache.add(loose);
@@ -88,7 +108,7 @@ public class CheckItemSpellLifecycle {
   System.out.println("PASS: active/natural ItemSpell output ownership, clear domains, permission revocation and reentrant erase");
  }
 }
-'''.replace('METHODS', methods.replace('SpellContainer::', 'Container::'))
+'''.replace('METHODS', methods.replace('SpellContainer', 'Container'))
     with tempfile.TemporaryDirectory(prefix='gd-item-lifecycle-') as directory:
         path = Path(directory)/'CheckItemSpellLifecycle.java'
         path.write_text(java, encoding='utf-8')

@@ -150,8 +150,8 @@ public final class TranslateMover extends TargetPosMover {
 		// Live caster tracking if available
 		if (info != null && info.self() != null && info.self().asTraceable() != null) {
 			var owner = info.self().asTraceable().getOwner();
-			if (owner != null) {
-				Vec3 ownerPos = owner.position();
+			Vec3 ownerPos = MoverOwner.ownerPosition(owner);
+			if (ownerPos != null) {
 				cx = ownerPos.x;
 				cy = ownerPos.y;
 				cz = ownerPos.z;

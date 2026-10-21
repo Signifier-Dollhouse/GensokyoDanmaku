@@ -13,6 +13,7 @@ public class AttachedFreeRotMover extends TargetPosMover {
 
 	private LivingEntity getOwner(MoverInfo info) {
 		var e = info.self();
+		if (e == null) return null;
 		if (e.asTraceable() != null && e.asTraceable().getOwner() instanceof LivingEntity le) {
 			return le;
 		}
@@ -25,17 +26,15 @@ public class AttachedFreeRotMover extends TargetPosMover {
 	@Override
 	public Vec3 pos(MoverInfo info) {
 		LivingEntity owner = getOwner(info);
-		if (owner instanceof CardHolder holder) {
-			return holder.center();
-		} else if (owner != null) {
-			return owner.position().add(0, owner.getBbHeight() / 2, 0);
-		}
-		return info.prevPos();
+		Vec3 position = MoverOwner.ownerPosition(owner);
+		return position == null ? info.prevPos() : position;
 	}
 
 	@Override
 	public ProjectileMovement move(MoverInfo info) {
-		Vec3 rot = info.self().self().rot();
+		var entity = MoverOwner.entity(info);
+		Vec3 rot = entity == null ? Vec3.ZERO : new Vec3(
+				Math.toRadians(entity.getXRot()), Math.toRadians(entity.getYRot()), 0);
 		LivingEntity owner = getOwner(info);
 		Vec3 ownerForward = owner instanceof CardHolder holder ? holder.forward() : (owner != null ? owner.getForward() : null);
 		if (ownerForward != null && ownerForward.lengthSqr() > 1e-8) {

@@ -1,0 +1,60 @@
+"""Execute migrated mover owner resolution with Minecraft adapters (no live game)."""
+import tempfile, subprocess
+from pathlib import Path
+from check_runtime_laser import SOURCES, PREFIX
+sources=dict(SOURCES)
+sources.pop("CheckLaser.java")
+k="dev/xkmc/fastprojectileapi/entity/SimplifiedProjectile.java"
+sources[k]=sources[k].replace("public net.minecraft.world.phys.Vec3 rot()", "public net.minecraft.world.entity.Entity getOwner(){return null;}public net.minecraft.world.phys.Vec3 rot()")
+sources["net/minecraft/world/entity/TraceableEntity.java"]="package net.minecraft.world.entity;public interface TraceableEntity{Entity getOwner();}"
+sources["dev/xkmc/danmakuapi/api/IDanmakuEntity.java"]="package dev.xkmc.danmakuapi.api;public interface IDanmakuEntity{dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile self();net.minecraft.world.entity.TraceableEntity asTraceable();}"
+k="dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"
+sources[k]=sources[k].replace("public int life=100;", "public net.minecraft.world.entity.TraceableEntity asTraceable(){return null;}public int life=100;")
+sources["dev/xkmc/danmakuapi/content/spell/spellcard/CardHolder.java"]="package dev.xkmc.danmakuapi.content.spell.spellcard;public interface CardHolder{net.minecraft.world.phys.Vec3 center();net.minecraft.world.phys.Vec3 forward();}"
+sources["dev/xkmc/danmakuapi/content/entity/DanmakuHelper.java"]="""package dev.xkmc.danmakuapi.content.entity;import net.minecraft.world.phys.Vec3;public class DanmakuHelper{public static Orientation getOrientation(Vec3 d){return new Orientation(d);}public record Orientation(Vec3 forward){public Vec3 side(){return new Vec3(1,0,0);}public Vec3 normal(){return new Vec3(0,1,0);}}}"""
+k="net/minecraft/world/phys/Vec3.java"
+sources[k]=sources[k].replace("public double lengthSqr()", "public double length(){return Math.sqrt(lengthSqr());}public Vec3 normalize(){return scale(1/length());}public double lengthSqr()")
+sources["org/jetbrains/annotations/Nullable.java"]="package org.jetbrains.annotations;public @interface Nullable{}"
+sources["net/minecraft/server/level/ServerLevel.java"]="package net.minecraft.server.level;public class ServerLevel extends net.minecraft.world.level.Level{public net.minecraft.world.entity.Entity getEntity(java.util.UUID id){return null;}}"
+k="net/minecraft/world/level/Level.java"
+sources[k]=sources[k].replace("public boolean isClientSide()", "public net.minecraft.world.entity.Entity getEntity(int id){return null;}public boolean isClientSide()")
+k="net/minecraft/world/entity/Entity.java"
+sources[k]=sources[k].replace("public double xOld", "public int getId(){return 1;}public java.util.UUID getUUID(){return new java.util.UUID(0,1);}public boolean isAlive(){return true;}public boolean isRemoved(){return false;}public double xOld")
+sources[k]=sources[k].replace("public net.minecraft.world.level.Level level(){return new net.minecraft.world.level.Level();}","public static final net.minecraft.world.level.Level WORLD=new net.minecraft.world.level.Level();public net.minecraft.world.level.Level level(){return WORLD;}")
+k="net/minecraft/world/phys/Vec3.java"
+sources[k]=sources[k].replace("public double length(){", "public double dot(Vec3 v){return x*v.x+y*v.y+z*v.z;}public Vec3 cross(Vec3 v){return new Vec3(y*v.z-z*v.y,z*v.x-x*v.z,x*v.y-y*v.x);}public double length(){")
+sources["CheckOwner.java"]="""import net.minecraft.world.phys.Vec3;import net.minecraft.world.entity.*;import dev.xkmc.danmakuapi.content.spell.mover.MoverInfo;import vibe.liteming.gensokyodanmaku.content.spell.mover.*;
+public class CheckOwner{
+static void check(boolean b,String s){if(!b)throw new AssertionError(s);}
+static class Shooter extends LivingEntity implements TraceableEntity{Entity owner;public Entity getOwner(){return owner;}}
+static class Holder extends LivingEntity implements dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder{public Vec3 center(){return new Vec3(4,8,12);}public Vec3 forward(){return new Vec3(1,0,0);}}
+public static void main(String[] args){
+var shooter=new Shooter();shooter.setYRot(42);shooter.setPos(new Vec3(1,2,3));
+var adapter=new dev.xkmc.danmakuapi.api.IDanmakuEntity(){public dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile self(){return null;}public TraceableEntity asTraceable(){return shooter;}};
+var info=new MoverInfo(1,shooter.position(),Vec3.ZERO,adapter);
+check(MoverOwner.entity(info)==shooter,"living shooter context lost");
+var attached=new AttachedFreeRotMover();var free=attached.move(info);
+check(Math.abs(Math.toDegrees(free.rot().y)-42)<0.001,"ownerless shooter rotation lost");
+check(free.vec().equals(Vec3.ZERO),"ownerless shooter moved");
+var target=new LivingEntity();target.setPos(new Vec3(20,2,3));
+var homing=new HomingMover(new Vec3(0,0,1),1,180,0,target,Vec3.ZERO);
+var turn=homing.move(info);check(turn.vec().x>0.99,"living shooter homing target was not refreshed");
+target.setPos(new Vec3(1,2,30));check(homing.move(info).vec().z>0.99,"moving target cache did not refresh");
+var owner=new LivingEntity();owner.setPos(new Vec3(5,7,9));shooter.owner=owner;
+check(attached.pos(info).equals(owner.position().add(0,owner.getBbHeight()/2,0)),"living owner center differs from YH");
+var formula=new TranslateMover(Vec3.ZERO,"casterX","casterY","casterZ",Vec3.ZERO,Vec3.ZERO);
+check(formula.pos(info).equals(attached.pos(info)),"translate uses owner feet instead of center");
+shooter.owner=new Holder();check(formula.pos(info).equals(new Vec3(4,8,12)),"formula ignored holder center");
+check(attached.pos(info).equals(new Vec3(4,8,12)),"attached ignored holder center");
+shooter.owner=null;check(formula.pos(info).equals(Vec3.ZERO),"missing owner did not preserve spawn snapshot");
+System.out.println("PASS: living shooter context, ownerless rotation, living/holder centers and formula fallback");}}
+"""
+repo=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory(prefix="gd-mover-owner-") as directory:
+ root=Path(directory);files=[]
+ for name,source in sources.items():
+  path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(source,encoding="utf-8");files.append(str(path))
+ for name in ["MoverOwner","AttachedFreeRotMover","TranslateMover","FormulaExpr","HomingMover"]:
+  files.append(str(repo/("src/main/java/"+PREFIX+"content/spell/mover/"+name+".java")))
+ subprocess.run(["javac","-encoding","UTF-8","-d",str(root/"classes"),*files],check=True)
+ subprocess.run(["java","-cp",str(root/"classes"),"CheckOwner"],check=True)

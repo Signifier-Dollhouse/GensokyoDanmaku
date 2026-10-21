@@ -18,9 +18,8 @@ import java.util.UUID;
 /**
  * Experimental smooth homing mover.
  *
- * <p>The target is resolved on the game thread by {@link #prepare(MoverOwner)}.
- * Movement itself is then a pure calculation and is safe for the parallel
- * danmaku ticker. If the live target disappears, the projectile keeps its
+ * <p>The current synchronous ticker resolves the target before evaluating movement.
+ * If the live target disappears, the projectile keeps its
  * current direction. A fixed aim fallback is approached once, then passed.</p>
  */
 @SerialClass
@@ -96,7 +95,8 @@ public final class HomingMover extends DanmakuMover {
 
 	@Override
 	public ProjectileMovement move(MoverInfo info) {
-		if (info.self() != null && info.self().self() != null) prepareTarget(info.self().self().level());
+		Entity entity = MoverOwner.entity(info);
+		if (entity != null) prepareTarget(entity.level());
 		Vec3 current = info.prevVel();
 		Vec3 currentDirection = current.lengthSqr() > 1.0e-8 ? current.normalize() : initialDirection;
 		if (info.tick() <= delay) {

@@ -59,11 +59,11 @@ SOURCES = {'Check.java': 'import vibe.liteming.gensokyodanmaku.content.entity.da
                                              'p){events.add(packet.toString());}} }',
  'dev/xkmc/fastprojectileapi/collision/UserCacheHolder.java': 'package '
                                                               'dev.xkmc.fastprojectileapi.collision;\n'
-                                                              'public class UserCacheHolder {}',
+                                                              'public class UserCacheHolder {public UserCacheHolder(){} public UserCacheHolder get(net.minecraft.server.level.ServerLevel l,net.minecraft.world.entity.LivingEntity e){return this;}}',
  'dev/xkmc/fastprojectileapi/entity/SimplifiedProjectile.java': 'package dev.xkmc.fastprojectileapi.entity;\n'
                                                                 'public class SimplifiedProjectile extends '
                                                                 'net.minecraft.world.entity.Entity {\n'
-                                                                ' public final int id; public boolean '
+                                                                ' public final int id; public net.minecraft.world.entity.Entity owner; public boolean '
                                                                 'valid=true; public int ticks; public '
                                                                 'Runnable action=()->{};\n'
                                                                 ' public SimplifiedProjectile(int '
@@ -71,7 +71,7 @@ SOURCES = {'Check.java': 'import vibe.liteming.gensokyodanmaku.content.entity.da
                                                                 'tick(){ticks++;action.run();} public '
                                                                 'boolean isValid(){return valid;} public '
                                                                 'void poof(){} public void '
-                                                                'markErased(boolean k){valid=false;}\n'
+                                                                'markErased(boolean k){valid=false;} public net.minecraft.world.entity.Entity getOwner(){return owner;}\n'
                                                                 '}',
  'net/minecraft/server/level/ServerLevel.java': 'package net.minecraft.server.level;\n'
                                                 'public class ServerLevel extends '

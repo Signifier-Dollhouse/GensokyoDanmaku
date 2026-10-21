@@ -153,11 +153,11 @@ public class VirtualDanmakuHolder {
 
 	public void erase(LivingEntity trackingHost, Player player) {
 		for (var danmaku : allDanmakus) {
-			sendErasure(trackingHost, danmaku, true);
+			eraseFor(trackingHost, danmaku, player);
 		}
 		allDanmakus.clear();
 		if (temp != null) {
-			for (var projectile : temp) projectile.markErased(true);
+			for (var projectile : temp) eraseFor(trackingHost, projectile, player);
 			temp.clear();
 		}
 		toBeSent.clear();
@@ -171,7 +171,7 @@ public class VirtualDanmakuHolder {
 		}
 		allDanmakus.clear();
 		if (temp != null) {
-			for (var projectile : temp) projectile.markErased(false);
+			for (var projectile : temp) sendErasure(trackingHost, projectile, false);
 			temp.clear();
 		}
 		toBeSent.clear();
@@ -198,6 +198,7 @@ public class VirtualDanmakuHolder {
 	public boolean eraseProjectile(LivingEntity trackingHost, SimplifiedProjectile projectile, boolean kill) {
 		boolean found = allDanmakus.remove(projectile) || (temp != null && temp.remove(projectile));
 		if (found) {
+			toBeSent.remove(projectile);
 			sendErasure(trackingHost, projectile, kill);
 			if (!ticking) flushErases(trackingHost);
 		}
@@ -211,12 +212,23 @@ public class VirtualDanmakuHolder {
 		while (it.hasNext()) {
 			var d = it.next();
 			if (d.position().distanceToSqr(center) <= r2) {
-				sendErasure(trackingHost, d, true);
+				eraseFor(trackingHost, d, player);
 				it.remove();
 				count++;
 			}
 		}
 		if (!ticking) flushErases(trackingHost);
 		return count;
+	}
+
+	/**
+	 * Apply YH's player-scoped erase semantics while retaining GD's host-aware
+	 * batch transport.  A player never erases its own projectiles; this matters
+	 * for bomb/clear paths that iterate a mixed holder.  A null player means an
+	 * authoritative full clear and always kills the projectile.
+	 */
+	private void eraseFor(LivingEntity trackingHost, SimplifiedProjectile projectile, Player player) {
+		if (player != null && projectile.getOwner() == player) return;
+		sendErasure(trackingHost, projectile, true);
 	}
 }

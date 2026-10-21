@@ -3,6 +3,8 @@ package vibe.liteming.gensokyodanmaku.content.spell.certification;
 import dev.xkmc.fastprojectileapi.collision.UserCacheHolder;
 import dev.xkmc.fastprojectileapi.entity.EntityCachingUser;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
+import dev.xkmc.danmakuapi.api.IDanmakuEntity;
+import dev.xkmc.danmakuapi.init.data.DanmakuDamageTypes;
 import vibe.liteming.gensokyodanmaku.compat.ysm.YsmPresentationSignals;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.VirtualDanmakuHolder;
 import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity;
@@ -39,6 +41,9 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 	private CertificationController controller;
 	private final VirtualDanmakuHolder danmakuHolder = new VirtualDanmakuHolder();
 	private int defeatPhaseTicks;
+	@Nullable
+	private Float spellHealth;
+	private int spellHealthMaximum;
 	private YsmPresentationSignals.Trigger defeatPhase = YsmPresentationSignals.Trigger.IDLE;
 
 	public SpellCertificationEntity(EntityType<? extends ShooterEntity> type, Level level) {
@@ -209,7 +214,7 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 
 	@Override
 	protected void actuallyHurt(DamageSource source, float amount) {
-		if (level().isClientSide || controller == null || !controller.canBeBroken()) {
+		if (level().isClientSide || controller == null || !controller.canBeBroken() || !isDanmakuDamage(source)) {
 			return;
 		}
 		if (controller.state() != CertificationState.ACTIVE) {
@@ -224,7 +229,42 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 			return;
 		}
 		this.setHealth(0);
+		if (spellRuntime != null && spellRuntime.triggerSpellHealthBreak(this, source)) {
+			return;
+		}
 		controller.onSpellBroken();
+	}
+
+	private static boolean isDanmakuDamage(DamageSource source) {
+		return source.getDirectEntity() instanceof IDanmakuEntity || source.is(DanmakuDamageTypes.DANMAKU_TYPE);
+	}
+
+	@Override
+	public void initializeSpellHealth(int maxHealth) {
+		spellHealthMaximum = Math.max(1, maxHealth);
+		spellHealth = (float) spellHealthMaximum;
+		super.setHealth(Math.min(spellHealth, getMaxHealth()));
+	}
+
+	@Override
+	public float getHealth() {
+		return spellHealth == null ? super.getHealth() : spellHealth;
+	}
+
+	@Override
+	public void setHealth(float health) {
+		if (!Float.isFinite(health)) return;
+		if (spellHealth == null) {
+			super.setHealth(health);
+			return;
+		}
+		spellHealth = Math.max(0, Math.min(health, spellHealthMaximum));
+		// Like YH CombatProgress, DATA_HEALTH_ID is only a bounded projection.
+		super.setHealth(Math.min(spellHealth, getMaxHealth()));
+	}
+
+	int spellHealthMaximum() {
+		return spellHealth == null ? (int) getMaxHealth() : spellHealthMaximum;
 	}
 
 	public boolean spellHealthTimeoutEndsFight() {

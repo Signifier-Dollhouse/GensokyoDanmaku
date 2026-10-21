@@ -282,7 +282,7 @@ public final class CertificationService {
 		if (maxHealth != null) {
 			maxHealth.setBaseValue(Math.max(1, breakHealth));
 		}
-		entity.setHealth(entity.getMaxHealth());
+		entity.initializeSpellHealth(Math.max(1, breakHealth));
 		// the certification enemy glows so the player can always find their target
 		entity.setGlowingTag(true);
 		entity.setPos(player.position());

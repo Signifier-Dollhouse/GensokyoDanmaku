@@ -543,7 +543,7 @@ public class CertificationController {
 	private void syncState() {
 		var runtime = entity.spellRuntime;
 		int currentMaxHealth = runtime == null || runtime.getSpellMaxHealth() <= 0
-				? (int) entity.getMaxHealth() : runtime.getSpellMaxHealth();
+				? entity.spellHealthMaximum() : runtime.getSpellMaxHealth();
 		int currentHealth = (int) Math.max(0, entity.getHealth());
 		int healthTotal = runtime == null || runtime.getSpellHealthTotal() <= 0
 				? currentMaxHealth : runtime.getSpellHealthTotal();

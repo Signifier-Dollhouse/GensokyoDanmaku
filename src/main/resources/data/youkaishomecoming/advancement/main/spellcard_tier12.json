@@ -1,0 +1,48 @@
+{
+  "parent": "youkaishomecoming:main/spellcard_tier6",
+  "criteria": {
+    "has_tier12": {
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "gensokyo_danmaku:dynamic_spell"
+            ],
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "greater_virtue"
+              }
+            }
+          }
+        ]
+      },
+      "trigger": "minecraft:inventory_changed"
+    }
+  },
+  "display": {
+    "announce_to_chat": true,
+    "description": {
+      "translate": "advancements.youkaishomecoming.advancements.main.spellcard_tier12.description"
+    },
+    "frame": "challenge",
+    "hidden": false,
+    "icon": {
+      "id": "gensokyo_danmaku:last_spell_aura"
+    },
+    "show_toast": true,
+    "title": {
+      "translate": "advancements.youkaishomecoming.advancements.main.spellcard_tier12.title"
+    }
+  },
+  "requirements": [
+    [
+      "has_tier12"
+    ]
+  ],
+  "rewards": {
+    "loot": [
+      "gensokyo_danmaku:last_spell_aura_reward"
+    ]
+  },
+  "sends_telemetry_event": true
+}

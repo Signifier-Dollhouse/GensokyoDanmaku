@@ -1,13 +1,11 @@
 {
   "parent": "minecraft:recipes/root",
   "criteria": {
-    "has_paper": {
+    "has_preset_spell": {
       "conditions": {
         "items": [
           {
-            "items": [
-              "minecraft:paper"
-            ]
+            "items": "#gensokyo_danmaku:preset_spell"
           }
         ]
       },
@@ -15,20 +13,20 @@
     },
     "has_the_recipe": {
       "conditions": {
-        "recipe": "gensokyo_danmaku:dynamic_spell_blank"
+        "recipe": "youkaishomecoming:dynamic_spell_upgrade"
       },
       "trigger": "minecraft:recipe_unlocked"
     }
   },
   "requirements": [
     [
-      "has_paper",
+      "has_preset_spell",
       "has_the_recipe"
     ]
   ],
   "rewards": {
     "recipes": [
-      "gensokyo_danmaku:dynamic_spell_blank"
+      "youkaishomecoming:dynamic_spell_upgrade"
     ]
   },
   "sends_telemetry_event": false

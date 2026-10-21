@@ -8,7 +8,11 @@
             "items": [
               "gensokyo_danmaku:dynamic_spell"
             ],
-            "nbt": "{yh_spell_rank:\"greater_faith\"}"
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "greater_faith"
+              }
+            }
           }
         ]
       },
@@ -21,7 +25,11 @@
             "items": [
               "gensokyo_danmaku:dynamic_spell"
             ],
-            "nbt": "{yh_spell_rank:\"lesser_propriety\"}"
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "lesser_propriety"
+              }
+            }
           }
         ]
       },
@@ -34,7 +42,11 @@
             "items": [
               "gensokyo_danmaku:dynamic_spell"
             ],
-            "nbt": "{yh_spell_rank:\"greater_propriety\"}"
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "greater_propriety"
+              }
+            }
           }
         ]
       },
@@ -47,7 +59,11 @@
             "items": [
               "gensokyo_danmaku:dynamic_spell"
             ],
-            "nbt": "{yh_spell_rank:\"lesser_benevolence\"}"
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "lesser_benevolence"
+              }
+            }
           }
         ]
       },
@@ -60,7 +76,11 @@
             "items": [
               "gensokyo_danmaku:dynamic_spell"
             ],
-            "nbt": "{yh_spell_rank:\"greater_benevolence\"}"
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "greater_benevolence"
+              }
+            }
           }
         ]
       },
@@ -73,7 +93,11 @@
             "items": [
               "gensokyo_danmaku:dynamic_spell"
             ],
-            "nbt": "{yh_spell_rank:\"lesser_virtue\"}"
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "lesser_virtue"
+              }
+            }
           }
         ]
       },
@@ -86,7 +110,11 @@
             "items": [
               "gensokyo_danmaku:dynamic_spell"
             ],
-            "nbt": "{yh_spell_rank:\"greater_virtue\"}"
+            "predicates": {
+              "minecraft:custom_data": {
+                "yh_spell_rank": "greater_virtue"
+              }
+            }
           }
         ]
       },
@@ -101,7 +129,7 @@
     "frame": "goal",
     "hidden": false,
     "icon": {
-      "item": "gensokyo_danmaku:timeout_spell_aura"
+      "id": "gensokyo_danmaku:timeout_spell_aura"
     },
     "show_toast": true,
     "title": {

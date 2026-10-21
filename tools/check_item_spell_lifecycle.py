@@ -20,11 +20,15 @@ def main():
         'public static void clearCombat(ServerPlayer sp)',
         'public static void clearOutsideCombat(ServerPlayer sp)',
         'public static void clearSpellCasts(ServerPlayer sp)',
+        'public static void track(ServerPlayer sp, SimplifiedProjectile e, boolean combatScoped)',
     ])
+    base = ROOT/'src/main/java/vibe/liteming/gensokyodanmaku'
+    bullet_track = method((base/'mixin/DanmakuItemTrackingMixin.java').read_text('utf-8'), 'private static void gd$trackShot(')
+    laser_track = method((base/'mixin/LaserItemTrackingMixin.java').read_text('utf-8'), 'private static void gd$trackShot(')
     java = r'''
 import java.util.*;
 class Player {}
-class ServerPlayer extends Player {final Container data=new Container();}
+class ServerPlayer extends Player {final Container data=new Container();final GrazeCapability cap=new GrazeCapability();}
 class L2LibReg {
  static final L2LibReg CONDITIONAL=new L2LibReg();ServerPlayer player;
  L2LibReg type(){return this;}L2LibReg getOrCreate(ServerPlayer p){player=p;return this;}
@@ -52,9 +56,12 @@ class DanmakuProxyEntity {
 }
 class SpellPermissionService {static boolean allowed=true;static boolean canCast(ServerPlayer p){return allowed;}}
 class GrazeCapability {
- static final GrazeCapability HOLDER=new GrazeCapability();int nonSpellClears;
- GrazeCapability get(ServerPlayer p){return this;}void clearActiveNonSpellCard(){nonSpellClears++;}
+ static final GrazeCapability HOLDER=new GrazeCapability();int nonSpellClears;boolean combat;
+ GrazeCapability get(ServerPlayer p){return p.cap;}void clearActiveNonSpellCard(){nonSpellClears++;}
+ boolean isInDanmakuCombat(){return combat;}
 }
+class BulletTracking {BULLET_TRACK}
+class LaserTracking {LASER_TRACK}
 class Container {
  static final Object SPELL=new Object();
  List<ItemSpell> spells=new ArrayList<>();List<SimplifiedProjectile> cache=new ArrayList<>();
@@ -71,6 +78,17 @@ public class CheckItemSpellLifecycle {
  }
  public static void main(String[] args)throws Exception{
   var p=new ServerPlayer();
+  for(Class<?> bridge:List.of(BulletTracking.class,LaserTracking.class)){
+   var owner=new ServerPlayer();var other=new ServerPlayer();
+   var ambient=new SimplifiedProjectile();var combat=new SimplifiedProjectile();
+   var track=bridge.getDeclaredMethod("gd$trackShot",ServerPlayer.class,SimplifiedProjectile.class);track.setAccessible(true);
+   track.invoke(null,owner,ambient);owner.cap.combat=true;track.invoke(null,owner,combat);
+   check(owner.data.ambientItemCache.equals(List.of(ambient))&&owner.data.combatItemCache.equals(List.of(combat)),"shot scope not captured at emission");
+   check(other.data.ambientItemCache.isEmpty()&&other.data.combatItemCache.isEmpty(),"shot ownership leaked to another player");
+   Container.clearOutsideCombat(owner);check(!ambient.valid&&combat.valid,"combat entry erased combat shot or left ambient shot");
+   var laterAmbient=new SimplifiedProjectile();owner.cap.combat=false;track.invoke(null,owner,laterAmbient);
+   Container.clearCombat(owner);check(!combat.valid&&laterAmbient.valid,"combat cleanup ignored emission scope");
+  }
   for(String scope:List.of("clear","clearCombat","clearOutsideCombat","clearSpellCasts")){
    var owner=new ServerPlayer();var data=owner.data;
    var combat=new SimplifiedProjectile();var ambient=new SimplifiedProjectile();
@@ -109,6 +127,8 @@ public class CheckItemSpellLifecycle {
  }
 }
 '''.replace('METHODS', methods.replace('SpellContainer', 'Container'))
+    java = java.replace('BULLET_TRACK', bullet_track.replace('SpellContainer', 'Container'))
+    java = java.replace('LASER_TRACK', laser_track.replace('SpellContainer', 'Container'))
     with tempfile.TemporaryDirectory(prefix='gd-item-lifecycle-') as directory:
         path = Path(directory)/'CheckItemSpellLifecycle.java'
         path.write_text(java, encoding='utf-8')

@@ -17,6 +17,7 @@ public record PlayerHolder(Player player, Vec3 dir, ItemSpell spell, @Nullable L
     @Override public LivingEntity self() { return player; }
     @Override public LivingEntity shooter() { return player; }
     @Override public @Nullable LivingEntity targetEntity() { return targeted; }
+    @Override public double casterPower() { return vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper.getEffectivePowerLevel(player); }
     @Override public @Nullable Vec3 target() { return spell.targetPos; }
     @Override public Vec3 forward() {
         var target = target();

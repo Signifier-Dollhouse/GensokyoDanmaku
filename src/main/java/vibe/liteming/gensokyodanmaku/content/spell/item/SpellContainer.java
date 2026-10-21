@@ -2,6 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.spell.item;
 
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
 import dev.xkmc.danmakuapi.content.spell.item.ItemSpell;
+import vibe.liteming.gensokyodanmaku.mixin.ItemSpellCacheAccessor;
 import dev.xkmc.l2core.capability.conditionals.*;
 import dev.xkmc.l2core.init.L2LibReg;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
@@ -498,8 +499,9 @@ public class SpellContainer extends ConditionalToken {
 	private final List<DanmakuProxyEntity> proxies = new ArrayList<>();
 
 	private void clearSpellState(ServerPlayer sp, DanmakuProxyEntity.EndReason reason) {
-		// spells cleared
-		spells.clear();
+		for (var spell : List.copyOf(spells)) {
+			erase(((ItemSpellCacheAccessor) spell).gensokyoDanmaku$getCache());
+		}
 		erase(cache);
 		for (var proxy : List.copyOf(proxies)) {
 			if (!proxy.isRemoved()) proxy.cleanup(reason);
@@ -511,8 +513,9 @@ public class SpellContainer extends ConditionalToken {
 	}
 
 	private void clearActiveSpellCardState(ServerPlayer sp, DanmakuProxyEntity.EndReason reason) {
-		// spells cleared
-		spells.clear();
+		for (var spell : List.copyOf(spells)) {
+			erase(((ItemSpellCacheAccessor) spell).gensokyoDanmaku$getCache());
+		}
 		erase(cache);
 		for (var proxy : List.copyOf(proxies)) {
 			if (isActiveSpellCardProxy(proxy)) proxy.cleanup(reason);
@@ -528,10 +531,11 @@ public class SpellContainer extends ConditionalToken {
 	}
 
 	private static void erase(List<SimplifiedProjectile> projectiles) {
-		for (var projectile : projectiles) {
+		var snapshot = List.copyOf(projectiles);
+		projectiles.clear();
+		for (var projectile : snapshot) {
 			projectile.markErased(true);
 		}
-		projectiles.clear();
 	}
 
 	public boolean tick(Player player) {
@@ -545,7 +549,7 @@ public class SpellContainer extends ConditionalToken {
 			boolean remove = spell.tick(player);
 			if (remove) {
 				itr.remove();
-				// cache.addAll(spell.cache);
+				cache.addAll(((ItemSpellCacheAccessor) spell).gensokyoDanmaku$getCache());
 			}
 		}
 		cache.removeIf(e -> !e.isValid());

@@ -109,10 +109,10 @@ public class TrailCardHolder implements LivingCardHolder {
 		return delegate.self();
 	}
 
+	@Override
 	public double casterPower() {
-        return self() instanceof net.minecraft.world.entity.player.Player player
-                ? vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper.getEffectivePowerLevel(player) : 0;
-    }
+		return delegate instanceof LivingCardHolder living ? living.casterPower() : 0;
+	}
     @Override public LivingEntity shooter() {
         return delegate instanceof LivingCardHolder living ? living.shooter() : delegate.self();
     }

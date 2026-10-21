@@ -22,6 +22,11 @@ public interface LivingCardHolder extends CardHolder {
 
 	LivingEntity shooter();
 
+	/** Player STG power inherited from the original CardHolder contract. */
+	default double casterPower() {
+		return 0;
+	}
+
 	@Override
 	default Vec3 center() {
 		return self().position().add(0, self().getBbHeight() / 2, 0);

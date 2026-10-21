@@ -632,7 +632,7 @@ public class NumberProviders {
 	 */
 	public record CasterPower() implements NumberProvider {
 		public static final Codec<CasterPower> CODEC = Codec.unit(CasterPower::new);
-		@Override public double get(SpellContext ctx) { return ctx.holder() instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity proxy ? proxy.casterPower() : 1.0; }
+		@Override public double get(SpellContext ctx) { return ctx.holder() instanceof vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder holder ? holder.casterPower() : 0; }
 	}
 
 	/** Target's X position (or caster X if no target). JSON: {"type": "target_x"} */

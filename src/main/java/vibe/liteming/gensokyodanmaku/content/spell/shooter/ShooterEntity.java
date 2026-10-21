@@ -131,7 +131,9 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 		// The same list covers world entities and shots forwarded to a shared proxy.
 		for (var projectile : emittedDanmaku) {
 			if (getDanmakuDeathMode() == DanmakuDeathMode.CLEAR) {
-				projectile.markErased(true);
+				if (nonSpellHost == null || !nonSpellHost.eraseDanmaku(projectile)) {
+					projectile.markErased(true);
+				}
 			}
 		}
 		emittedDanmaku.clear();
@@ -187,7 +189,10 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 
 	@Override
 	public void tick() {
-		
+		if (!level().isClientSide() && nonSpellHost != null && !nonSpellHost.isGenerating()) {
+			discard();
+			return;
+		}
 		super.tick();
 		if (!level().isClientSide()) {
 			emittedDanmaku.removeIf(projectile -> projectile.isRemoved() || !projectile.isValid());
@@ -256,8 +261,10 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 		return getOwner() instanceof LivingEntity le ? le : this;
 	}
 
+	@Override
 	public double casterPower() {
 		Entity owner = getOwner();
+		if (owner instanceof LivingCardHolder holder) return holder.casterPower();
 		if (owner instanceof net.minecraft.world.entity.player.Player player) {
 			return GrazeHelper.getEffectivePowerLevel(player);
 		}
@@ -339,14 +346,27 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 		return target;
 	}
 
-    @Override public float getDamage(DanmakuBullet type) {
-        return hasInheritedDamage && type instanceof DanmakuItems.Bullet bullet
-                ? inheritedBulletDamage[bullet.ordinal()] : getDamage();
-    }
-    @Override public float getDamage(DanmakuLaser type) {
-        return hasInheritedDamage && type instanceof DanmakuItems.Laser laser
-                ? inheritedLaserDamage[laser.ordinal()] : getDamage();
-    }
+	@Override
+	public float getDamage(DanmakuBullet type) {
+		float configured = data.damage();
+		if (configured > 0) return configured;
+		if (hasInheritedDamage && type instanceof DanmakuItems.Bullet bullet) {
+			return inheritedBulletDamage[bullet.ordinal()];
+		}
+		if (getOwner() instanceof LivingCardHolder holder) return holder.getDamage(type);
+		return type.damage();
+	}
+
+	@Override
+	public float getDamage(DanmakuLaser type) {
+		float configured = data.damage();
+		if (configured > 0) return configured;
+		if (hasInheritedDamage && type instanceof DanmakuItems.Laser laser) {
+			return inheritedLaserDamage[laser.ordinal()];
+		}
+		if (getOwner() instanceof LivingCardHolder holder) return holder.getDamage(type);
+		return type.damage();
+	}
 	@Override
 	public float getDamage() {
 		float d = data.damage();

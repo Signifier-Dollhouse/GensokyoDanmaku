@@ -26,6 +26,15 @@ public interface SpellRuntimeHost extends LivingCardHolder {
 
 	void syncSpellState();
 
+	/** Stops emission; proxies may retain callback clocks for already emitted projectiles. */
+	default void stopSpellRuntime(boolean eraseProjectiles) {
+		if (eraseProjectiles) eraseDanmaku(null);
+		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(getSpellRuntime());
+		clearTemporarySpellCircle();
+		setSpellRuntime(null);
+		syncSpellState();
+	}
+
 	/** Initializes a host-owned segment; player/certification bars have their own owners. */
 	default void initializeSpellHealth(int maxHealth) {
 	}

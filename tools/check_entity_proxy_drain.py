@@ -12,13 +12,18 @@ BASE = ROOT / 'src/main/java/vibe/liteming/gensokyodanmaku/content/entity/danmak
 
 
 def main():
-    tick = method((BASE / 'EntitySpellProxyEntity.java').read_text('utf-8'), 'public void tick()')
+    source = (BASE / 'EntitySpellProxyEntity.java').read_text('utf-8')
+    tick = method(source, 'public void tick()').replace('SpellRuntime', 'Runtime')
+    pending = method(source, 'private boolean hasPendingStoppedHolds()')
+    setter = method(source, 'public void setSpellRuntime(@Nullable SpellRuntime runtime)').replace(
+        '@Nullable ', '').replace('SpellRuntime', 'Runtime')
     lifecycle = (BASE / 'SpellProxyLifecycle.java').read_text('utf-8').split('\n', 1)[1]
     lifecycle = lifecycle.replace('public final class', 'final class')
     java = r'''
 class World {boolean client;boolean isClientSide(){return client;}}
 class Host {boolean isAlive(){return true;}}
 class Runtime {
+ void setOnPhaseChange(java.util.function.Consumer<Runtime> listener){}
  int casts,delayed;boolean finished,pending;
  void tick(Proxy p){casts++;}void tickDelayed(Proxy p){delayed++;}
  boolean isFinished(){return finished;}boolean hasPendingHoldActions(){return pending;}
@@ -30,14 +35,17 @@ class Holder {
 }
 class Proxy {
  final World world=new World();final Holder danmakuHolder=new Holder();
- Runtime runtime;Host drainingSource,hostEntity,targetCache;
+ Runtime runtime,stoppedRuntime;Host drainingSource,hostEntity,targetCache;
  int maxDuration=-1,spellTickCount;boolean valid=true,removed;
  World level(){return world;}void baseTick(){}void refreshTarget(){}
  boolean validateHost(){return valid;}void copyHostTransform(Host host){}
  void autoSelectTarget(){}void applySpellMovement(){}
  void tickDanmaku(){danmakuHolder.tickDanmaku(this,hostEntity);}
  void cleanup(){removed=true;}void discard(){removed=true;}
+ void syncSpellState(){}
  TICK
+ PENDING
+ SETTER
 }
 LIFECYCLE
 public class Check {
@@ -56,10 +64,20 @@ public class Check {
   check(draining.runtime.casts==0 && draining.runtime.delayed==1 && !draining.removed,"death drain restarted cast or lost pending release");
   draining.runtime.pending=false;draining.tick();check(draining.removed,"death drain failed to finish");
   var client=new Proxy();client.world.client=true;client.tick();check(client.danmakuHolder.ticks==0 && !client.removed,"client ran server projectile holder");
+  var explicit=new Proxy();explicit.runtime=new Runtime();var original=explicit.runtime;original.pending=true;
+  explicit.setRuntime(null);explicit.setRuntime(null);explicit.tick();
+  check(explicit.runtime==null && explicit.stoppedRuntime==original && original.delayed==1 && original.casts==0 && !explicit.removed,"explicit stop lost delayed queue or restarted casting");
+  original.pending=false;explicit.danmakuHolder.bullets=2;explicit.tick();check(!explicit.removed,"explicit stop erased in-flight output");
+  explicit.tick();check(explicit.removed,"stopped proxy leaked after output finished");
+  explicit.setRuntime(new Runtime());check(explicit.stoppedRuntime==null,"replacement kept stale stop queue");
+  var stoppedDrain=new Proxy();stoppedDrain.drainingSource=new Host();stoppedDrain.runtime=new Runtime();
+  var drainClock=stoppedDrain.runtime;drainClock.pending=true;stoppedDrain.setRuntime(null);stoppedDrain.tick();
+  check(!stoppedDrain.removed && drainClock.delayed==1 && drainClock.casts==0,"explicit stop on death proxy lost persistent release");
+  drainClock.pending=false;stoppedDrain.tick();check(stoppedDrain.removed,"explicitly stopped death proxy leaked");
   System.out.println("PASS: runtime-null drain, empty cleanup, active cast, timed persistent release, death drain and client isolation");
  }
 }
-'''.replace('TICK', tick).replace('LIFECYCLE', lifecycle)
+'''.replace('TICK', tick).replace('LIFECYCLE', lifecycle).replace('PENDING', pending).replace('SETTER', setter)
     with tempfile.TemporaryDirectory(prefix='gd-entity-proxy-drain-') as directory:
         path = Path(directory) / 'Check.java'
         path.write_text(java, encoding='utf-8')

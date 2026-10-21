@@ -90,11 +90,7 @@ public class YHSpellMarket {
 			MobSpellManager.stopSpell(living, eraseProjectiles);
 			return true;
 		}
-		if (eraseProjectiles) host.eraseDanmaku(null);
-		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(host.getSpellRuntime());
-		host.clearTemporarySpellCircle();
-		host.setSpellRuntime(null);
-		host.syncSpellState();
+		host.stopSpellRuntime(eraseProjectiles);
 		return true;
 	}
 

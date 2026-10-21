@@ -157,6 +157,11 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 		stop(true);
 	}
 
+	@Override
+	public void stopSpellRuntime(boolean eraseProjectiles) {
+		stop(eraseProjectiles);
+	}
+
 	/** Stop emission while optionally allowing already emitted projectiles to finish. */
 	public void stop(boolean eraseProjectiles) {
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(runtime);

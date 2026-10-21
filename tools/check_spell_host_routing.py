@@ -28,6 +28,9 @@ def main():
         'public static int stop(MinecraftServer server, ResourceLocation spellId, boolean eraseProjectiles)',
         'private static SpellRuntimeHost runtimeHost(Entity entity)',
     )).replace('vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints', 'YsmSpellHints')
+    host = (ROOT / 'src/main/java/vibe/liteming/gensokyodanmaku/content/spell/runtime/SpellRuntimeHost.java').read_text('utf-8')
+    stop_host = method(host, 'default void stopSpellRuntime(boolean eraseProjectiles)').replace(
+        'vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints', 'YsmSpellHints')
     java = r'''
 import java.util.*;
 record ResourceLocation(String value) {}
@@ -40,6 +43,7 @@ class MinecraftServer {
 }
 record Level(List<Entity> entities) {List<Entity> getAllEntities(){return entities;}}
 interface SpellRuntimeHost {
+ STOP_HOST
  boolean hasSpell(ResourceLocation id);
  void switchSpellDefinition(SpellDefinition def,boolean clear);
  void eraseDanmaku(Object player);
@@ -104,7 +108,7 @@ public class Check {
   System.out.println("PASS: native/driver reapply and stop across dimensions, clear/drain flags, cleanup, unrelated hosts");
  }
 }
-'''.replace('METHODS', methods)
+'''.replace('METHODS', methods).replace('STOP_HOST', stop_host)
     with tempfile.TemporaryDirectory(prefix='gd-spell-host-routing-') as directory:
         root = Path(directory)
         path = root / 'Check.java'

@@ -20,8 +20,16 @@ def main():
     getter = method(driver, 'public @Nullable SpellRuntime getSpellRuntime()').replace(
         '@Nullable ', '').replace('SpellRuntime', 'Runtime')
     proxy = (BASE / 'content/entity/danmaku/DanmakuProxyEntity.java').read_text('utf-8')
-    release = method(proxy, 'if (runtime != null && generationStopped)')
-    finish = method(proxy, 'if (SpellProxyLifecycle.shouldFinishStoppedGeneration(')
+    release = method(proxy, 'if (generationStopped)').replace('SpellRuntime', 'Runtime')
+    finish = method(proxy[proxy.index('// Existing virtual projectiles'):], 'if (generationStopped)')
+    pending = method(proxy, 'private boolean hasPendingStoppedHolds()').replace('SpellRuntime', 'Runtime')
+    setter = method(proxy, 'public void setSpellRuntime(@Nullable SpellRuntime runtime)').replace(
+        '@Nullable ', '').replace('SpellRuntime', 'Runtime')
+    stop_proxy = method(proxy, 'public void stopSpellRuntime(boolean eraseProjectiles)').replace('SpellRuntime', 'Runtime')
+    host_source = (BASE / 'content/spell/runtime/SpellRuntimeHost.java').read_text('utf-8')
+    stop_host = method(host_source, 'default void stopSpellRuntime(boolean eraseProjectiles)').replace(
+        'vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints', 'YsmSpellHints').replace('SpellRuntime', 'Runtime')
+    stop_proxy = stop_proxy.replace('RuntimeHost.super', 'SpellRuntimeHost.super')
     lifecycle = (BASE / 'content/entity/danmaku/SpellProxyLifecycle.java').read_text('utf-8').split('\n', 1)[1]
     lifecycle = lifecycle.replace('public final class', 'final class')
     cap = (BASE / 'content/capability/GrazeCapability.java').read_text('utf-8')
@@ -38,6 +46,7 @@ class YHEffects{static final Effect BEATEN=new Effect();static class Effect{Obje
 class YsmSpellHints{static void clearRuntime(Object runtime){}}
 class DrainProxy {boolean removed;boolean isRemoved(){return removed;}void cleanup(){removed=true;}}
 class Runtime {
+ void setPermissionLevel(int permission){}
  boolean finished=true;int remaining=2,casts,delayed;Runnable release=()->{};
  boolean isFinished(){return finished;}boolean hasPendingHoldActions(){return remaining>0;}
  void tick(Object host){casts++;}void tickDelayed(Object host){delayed++;if(remaining>0 && --remaining==0)release.run();}
@@ -58,12 +67,24 @@ class Driver {
  STOP
  GETTER
 }
-class Proxy {
- Runtime runtime=new Runtime();boolean generationStopped=true,removed;final Holder danmakuHolder=new Holder();
+class Proxy implements SpellRuntimeHost {
+ Runtime runtime=new Runtime(),stoppedRuntime;boolean generationStopped=true,removed;final Holder danmakuHolder=new Holder();
+ Object ownerPlayer;double validatedNonSpellPower;int validatedNonSpellPermission,timeoutEvaluations;boolean nonSpellLimiterBypassActive;
  void finishStoppedGeneration(){removed=true;}
- void tick(){RELEASE FINISH}
+ void cleanup(){removed=true;}public Runtime getRuntime(){return runtime;}
+ public void eraseDanmaku(Player player){danmakuHolder.bullets=0;}
+ void tick(){RELEASE FINISH timeoutEvaluations++;}
+ PENDING
+ SETTER
+ STOP_PROXY
 }
-interface SpellRuntimeHost {void eraseDanmaku(Player player);}
+class SpellPermissionService {static int effectiveLevel(Object player){return 1;}}
+interface SpellRuntimeHost {
+ void eraseDanmaku(Player player);
+ default Runtime getRuntime(){return null;}default void setRuntime(Runtime runtime){}
+ default void clearTemporarySpellCircle(){}default void syncSpellState(){}
+ STOP_HOST
+}
 class Native extends LivingEntity implements SpellRuntimeHost {int erases;public void eraseDanmaku(Player p){erases++;}}
 class MobSpellManager {static LivingEntity caster;static Driver driver;static Driver getDriver(LivingEntity entity){return entity==caster?driver:null;}}
 class Session {
@@ -95,6 +116,17 @@ public class Check {
   player.tick();check(player.removed && player.runtime.delayed==2 && player.runtime.casts==0,"non-spell off never released or restarted pattern");
   var stopped=new Proxy();stopped.runtime=null;stopped.tick();check(stopped.removed,"null-runtime stopped proxy leaked");
   var retained=new Proxy();retained.runtime.remaining=0;retained.danmakuHolder.bullets=1;retained.tick();check(!retained.removed,"non-spell off erased in-flight bullet");
+  check(retained.timeoutEvaluations==0,"stopped non-spell still ran original duration cleanup");
+  var explicit=new Proxy();var explicitRuntime=explicit.runtime;explicit.setRuntime(null);explicit.setRuntime(null);
+  check(explicit.runtime==null && explicit.stoppedRuntime==explicitRuntime,"explicit/repeated stop dropped callback runtime");
+  explicit.tick();check(!explicit.removed && explicitRuntime.delayed==1 && explicitRuntime.casts==0,"explicit player stop failed to advance holds");
+  explicit.tick();check(explicit.removed,"explicit player stop leaked after releases drained");
+  var replacement=new Runtime();explicit.setRuntime(replacement);
+  check(!explicit.generationStopped && explicit.stoppedRuntime==null && explicit.runtime==replacement,"new runtime retained stale stop clock");
+  var fullClear=new Proxy();var cancelled=fullClear.runtime;fullClear.danmakuHolder.bullets=2;fullClear.stopRuntime(true);
+  check(fullClear.removed && fullClear.runtime==null && fullClear.stoppedRuntime==null && fullClear.danmakuHolder.isEmpty() && cancelled.delayed==0,"clearing stop retained projectile/hold clock");
+  var routed=new Proxy();var routedClock=routed.runtime;routed.stopRuntime(false);routed.tick();
+  check(!routed.removed && routedClock.delayed==1 && routedClock.casts==0,"shared non-clearing stop dropped player callback clock");
   var session=new Session();var nativeHost=new Native();session.target=nativeHost;session.eraseDanmaku(new Player());
   check(nativeHost.erases==1,"native session erase regressed");
   MobSpellManager.caster=session.target=new LivingEntity();MobSpellManager.driver=driver;
@@ -103,7 +135,7 @@ public class Check {
   System.out.println("PASS: completed spell hold releases, emitted lifetime, stopped-player release/cleanup and session erase routing");
  }
 }
-'''.replace('TICK', tick).replace('STOP', stop).replace('GETTER', getter).replace('RELEASE', release).replace('FINISH', finish).replace('ERASE', erase).replace('LIFECYCLE', lifecycle)
+'''.replace('STOP_PROXY', stop_proxy).replace('STOP_HOST', stop_host).replace('TICK', tick).replace('STOP', stop).replace('GETTER', getter).replace('RELEASE', release).replace('FINISH', finish).replace('ERASE', erase).replace('LIFECYCLE', lifecycle).replace('PENDING', pending).replace('SETTER', setter)
     with tempfile.TemporaryDirectory(prefix='gd-finished-spell-holds-') as directory:
         path = Path(directory) / 'Check.java'
         path.write_text(java, encoding='utf-8')

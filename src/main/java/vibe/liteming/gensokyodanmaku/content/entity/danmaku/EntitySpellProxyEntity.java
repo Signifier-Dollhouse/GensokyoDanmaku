@@ -111,6 +111,8 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	@Nullable
 	private SpellRuntime runtime;
+	@Nullable
+	private SpellRuntime stoppedRuntime;
 	private int spellTickCount = 0;
 	private int maxDuration = -1;
 
@@ -216,15 +218,10 @@ public class EntitySpellProxyEntity extends PathfinderMob
 		if (drainingSource != null) {
 			refreshTarget();
 			// Only callbacks belonging to emitted projectiles may continue; no cast loop.
-			// tracking override
-			try {
-				if (runtime != null) runtime.tickDelayed(this);
-			} finally {
-				// flush erases
-				// clear tracking override
-			}
+			SpellRuntime callbacks = runtime != null ? runtime : stoppedRuntime;
+			if (callbacks != null) callbacks.tickDelayed(this);
 			danmakuHolder.tickDanmaku(this, drainingSource);
-			if (danmakuHolder.isEmpty() && (runtime == null || !runtime.hasPendingHoldActions())) discard();
+			if (danmakuHolder.isEmpty() && (callbacks == null || !callbacks.hasPendingHoldActions())) discard();
 			return;
 		}
 
@@ -256,11 +253,11 @@ public class EntitySpellProxyEntity extends PathfinderMob
 			}
 			applySpellMovement();
 		}
-		// stop(..., false) clears the cast runtime, but emitted projectiles must
-		// still move, collide and expire instead of freezing in this holder.
+		// Explicit stop hides the cast runtime while preserving persistent releases.
+		if (runtime == null && stoppedRuntime != null) stoppedRuntime.tickDelayed(this);
 		tickDanmaku();
 		if (runtime == null) {
-			if (danmakuHolder.isEmpty()) cleanup();
+			if (danmakuHolder.isEmpty() && !hasPendingStoppedHolds()) cleanup();
 			return;
 		}
 
@@ -383,6 +380,10 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	@Override
 	public void shoot(SimplifiedProjectile danmaku) {
+		if (isRemoved() || runtime == null) {
+			danmaku.markErased(true);
+			return;
+		}
 		if (drainingSource != null) RetainedDanmakuOwner.retain(danmaku);
 		if (danmaku instanceof dev.xkmc.danmakuapi.content.entity.ItemBulletEntity e) {
 			if (e.afterExpiry != null) {
@@ -469,9 +470,24 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	@Override
 	public void setSpellRuntime(@Nullable SpellRuntime runtime) {
+		if (runtime != null) stoppedRuntime = null;
+		else if (this.runtime != null) stoppedRuntime = this.runtime;
 		this.runtime = runtime;
 		if (runtime != null) runtime.setOnPhaseChange(r -> syncSpellState());
 		syncSpellState();
+	}
+
+	private boolean hasPendingStoppedHolds() {
+		return stoppedRuntime != null && stoppedRuntime.hasPendingHoldActions();
+	}
+
+	@Override
+	public void stopSpellRuntime(boolean eraseProjectiles) {
+		SpellRuntimeHost.super.stopSpellRuntime(eraseProjectiles);
+		if (eraseProjectiles) {
+			stoppedRuntime = null;
+			cleanup();
+		}
 	}
 
 	@Override
@@ -533,7 +549,7 @@ public class EntitySpellProxyEntity extends PathfinderMob
 
 	public boolean isFinished() {
 		if (isRemoved()) return true;
-		if (runtime == null) return danmakuHolder.isEmpty();
+		if (runtime == null) return danmakuHolder.isEmpty() && !hasPendingStoppedHolds();
 		if (drainingSource != null) {
 			return danmakuHolder.isEmpty() && (runtime == null || !runtime.hasPendingHoldActions());
 		}

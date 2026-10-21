@@ -98,7 +98,7 @@ SOURCES = {'Check.java': 'import vibe.liteming.gensokyodanmaku.content.entity.da
                                                   'net.minecraft.world.entity.LivingEntity {}',
  'net/minecraft/world/level/ChunkPos.java': 'package net.minecraft.world.level;\n'
                                             'public class ChunkPos {public ChunkPos(Object p){}}',
- 'net/minecraft/world/level/Level.java': 'package net.minecraft.world.level;\npublic class Level {}',
+ 'net/minecraft/world/level/Level.java': 'package net.minecraft.world.level;\npublic class Level {public long time;public long getGameTime(){return time;}}',
  'net/minecraft/world/phys/Vec3.java': 'package net.minecraft.world.phys;\n'
                                        'public class Vec3 { public double distanceToSqr(Vec3 v){return 0;} }'}
 
@@ -133,23 +133,37 @@ SOURCES.update({
     'vibe/liteming/gensokyodanmaku/content/entity/danmaku/RuntimeDanmakuLaserEntity.java':
         'package vibe.liteming.gensokyodanmaku.content.entity.danmaku; public class RuntimeDanmakuLaserEntity '
         'extends dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile '
-        '{public RuntimeDanmakuLaserEntity(){super(20);}public void applyWallProjection(double d){}}',
+        '{public double projection=-1;public RuntimeDanmakuLaserEntity(){super(20);}public RuntimeDanmakuLaserEntity(int id){super(id);}public void applyWallProjection(double d){projection=d;}}',
     'dev/xkmc/danmakuapi/content/virtual/ClientDanmakuCache.java':
         'package dev.xkmc.danmakuapi.content.virtual; public class ClientDanmakuCache {}',
     'it/unimi/dsi/fastutil/ints/Int2ObjectOpenHashMap.java':
         'package it.unimi.dsi.fastutil.ints; public class Int2ObjectOpenHashMap<T> '
-        'extends java.util.HashMap<Integer,T> {}',
+        'extends java.util.HashMap<Integer,T> {public java.util.Set<java.util.Map.Entry<Integer,T>> int2ObjectEntrySet(){return entrySet();}}',
+    'it/unimi/dsi/fastutil/ints/Int2LongOpenHashMap.java': '''
+package it.unimi.dsi.fastutil.ints;
+public class Int2LongOpenHashMap extends java.util.HashMap<Integer,Long> {
+ public record Entry(long getLongValue){}
+ public java.util.Set<Entry> int2LongEntrySet(){return new java.util.AbstractSet<>(){
+  public int size(){return Int2LongOpenHashMap.this.size();}
+  public java.util.Iterator<Entry> iterator(){var iter=entrySet().iterator();return new java.util.Iterator<>(){
+   public boolean hasNext(){return iter.hasNext();}public Entry next(){return new Entry(iter.next().getValue());}
+   public void remove(){iter.remove();}
+  };}
+ };}
+}''',
     'org/spongepowered/asm/mixin/Mixin.java':
         'package org.spongepowered.asm.mixin; public @interface Mixin {Class<?> value();boolean remap();}',
     'org/spongepowered/asm/mixin/Final.java':
         'package org.spongepowered.asm.mixin; public @interface Final {}',
     'org/spongepowered/asm/mixin/Shadow.java':
         'package org.spongepowered.asm.mixin; public @interface Shadow {}',
+    'org/spongepowered/asm/mixin/Unique.java':
+        'package org.spongepowered.asm.mixin; public @interface Unique {}',
     'org/spongepowered/asm/mixin/injection/At.java':
         'package org.spongepowered.asm.mixin.injection; public @interface At {String value();}',
     'org/spongepowered/asm/mixin/injection/Inject.java':
         'package org.spongepowered.asm.mixin.injection; public @interface Inject '
-        '{String method();At at();boolean cancellable();}',
+        '{String method();At at();boolean cancellable() default false;}',
     'org/spongepowered/asm/mixin/injection/callback/CallbackInfo.java':
         'package org.spongepowered.asm.mixin.injection.callback; public class CallbackInfo '
         '{public boolean cancelled;public void cancel(){cancelled=true;}}',
@@ -159,11 +173,22 @@ import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public class ClientEraseCheck {
+ static void invoke(ClientDanmakuCacheMixin cache,String name,Class<?>[] types,Object... args)throws ReflectiveOperationException{
+  var method=ClientDanmakuCacheMixin.class.getDeclaredMethod(name,types);method.setAccessible(true);method.invoke(cache,args);
+ }
+ static boolean spawn(ClientDanmakuCacheMixin cache,SimplifiedProjectile p,java.util.LinkedList<SimplifiedProjectile> all,
+   Int2ObjectOpenHashMap<SimplifiedProjectile> map)throws ReflectiveOperationException{
+  var ci=new CallbackInfo();var types=new Class<?>[]{SimplifiedProjectile.class,CallbackInfo.class};
+  invoke(cache,"gensokyoDanmaku$guardSpawn",types,p,ci);if(ci.cancelled)return false;
+  all.add(p);map.put(p.getId(),p);invoke(cache,"gensokyoDanmaku$restoreProjection",types,p,new CallbackInfo());return true;
+ }
  public static void run() {
   try {
    var cache=new ClientDanmakuCacheMixin(){};
    var all=new java.util.LinkedList<SimplifiedProjectile>();
    var map=new Int2ObjectOpenHashMap<SimplifiedProjectile>();
+   var level=new net.minecraft.world.level.Level();
+   var levelField=ClientDanmakuCacheMixin.class.getDeclaredField("level");levelField.setAccessible(true);levelField.set(cache,level);
    var p=new SimplifiedProjectile(10);var other=new SimplifiedProjectile(11);
    all.add(p);all.add(other);map.put(10,p);map.put(11,other);
    for(var name:java.util.List.of("all","map")){
@@ -178,6 +203,33 @@ public class ClientEraseCheck {
    erase.invoke(cache,10,false,new CallbackInfo());
    erase.invoke(cache,999,true,new CallbackInfo());
    Check.check(all.size()==1 && map.size()==1 && other.valid,"erasure touched unrelated bullet");
+   var late=new SimplifiedProjectile(999);
+   Check.check(!spawn(cache,late,all,map) && !late.valid,"erase-before-spawn resurrected projectile");
+   Check.check(!spawn(cache,new SimplifiedProjectile(11),all,map) && all.size()==1 && map.get(11)==other,"duplicate spawn replaced/duplicated live object");
+   cache.gensokyoDanmaku$applyLaserProjection(30,4.5);
+   var laser=new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(30);
+   Check.check(spawn(cache,laser,all,map) && laser.projection==4.5,"projection-before-spawn lost wall clipping");
+   cache.gensokyoDanmaku$applyLaserProjection(30,-1);
+   Check.check(laser.projection==-1,"existing laser failed to clear wall projection");
+   cache.gensokyoDanmaku$applyLaserProjection(40,6);
+   cache.gensokyoDanmaku$eraseBatch(new int[]{11,40,888},false);
+   Check.check(!other.valid && !map.containsKey(11) && !spawn(cache,new SimplifiedProjectile(888),all,map),"batch erase lost tombstone/removal");
+   level.time=200;
+   Check.check(!spawn(cache,new SimplifiedProjectile(999),all,map),"tombstone expired at inclusive boundary");
+   level.time=201;
+   Check.check(spawn(cache,new SimplifiedProjectile(999),all,map),"expired tombstone blocked ID reuse");
+   var oldProjection=new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(40);
+   Check.check(spawn(cache,oldProjection,all,map) && oldProjection.projection==-1,"erase retained stale pending wall projection");
+   cache.gensokyoDanmaku$applyLaserProjection(50,9);
+   level.time=402;
+   invoke(cache,"gensokyoDanmaku$expirePendingState",new Class<?>[]{CallbackInfo.class},new CallbackInfo());
+   var expiredProjection=new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(50);
+   Check.check(spawn(cache,expiredProjection,all,map) && expiredProjection.projection==-1,"expired projection applied to later spawn");
+   for(var name:java.util.List.of("gensokyoDanmaku$erasedIds","gensokyoDanmaku$pendingProjections")){
+    var f=ClientDanmakuCacheMixin.class.getDeclaredField(name);f.setAccessible(true);
+    Check.check(((java.util.Map<?,?>)f.get(cache)).isEmpty(),"pending cache did not expire: "+name);
+   }
+   System.out.println("PASS: erase-before-spawn, duplicate IDs, pending laser projection, batch erasure, expiry and ID reuse");
   } catch(ReflectiveOperationException ex){throw new AssertionError(ex);}
  }
 }''',

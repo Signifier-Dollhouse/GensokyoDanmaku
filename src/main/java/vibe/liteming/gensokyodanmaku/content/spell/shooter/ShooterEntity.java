@@ -285,8 +285,7 @@ public class ShooterEntity extends ProjectileHealthEntity implements LivingCardH
 
 	
 	public ShooterEntity prepareShooter(ShooterData data, SpellCard spell) {
-		ShooterEntity child = new ShooterEntity(vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.SHOOTER.get(), level());
-		child.setup(this, target, data, spell);
+		ShooterEntity child = LivingCardHolder.super.prepareShooter(data, spell);
 		child.nonSpellHost = nonSpellHost;
 		return child;
 	}

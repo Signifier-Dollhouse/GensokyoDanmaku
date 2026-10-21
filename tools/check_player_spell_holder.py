@@ -5,6 +5,10 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import sys
+
+sys.dont_write_bytecode = True
+from check_player_clone_lifecycle import method
 
 
 def main():
@@ -30,6 +34,11 @@ def main():
         text=text.replace('public interface LivingCardHolder','interface LivingCardHolder').replace('public record PlayerHolder','record PlayerHolder').replace('public class TrailCardHolder','class TrailCardHolder')
         for old,new in replacements.items():text=text.replace(old,new)
         sources.append(text)
+    shooter_source = (root / 'content/spell/shooter/ShooterEntity.java').read_text('utf-8')
+    shooter_methods = '\n'.join(method(shooter_source, signature) for signature in (
+        'public LivingEntity shooter()',
+        'public ShooterEntity prepareShooter(ShooterData data, SpellCard spell)',
+    ))
     java=r"""
 import java.util.*;
 @interface Nullable {}
@@ -75,8 +84,13 @@ class TextDanmakuEntity extends RuntimeDanmakuLaserEntity {
 class DanmakuItems {enum Laser implements DanmakuLaser {PENCIL;
  public float damage(){return 13;}public int setupLength(){return 3;}public Entry get(DyeColor c){return new Entry();}}}
 class ShooterData {}class SpellCard {}
-class ShooterEntity extends Entity {
+class ShooterEntity extends LivingEntity implements LivingCardHolder {
  LivingEntity owner,target;ShooterEntity(Object type,Level l){super(l);}void setup(LivingEntity o,LivingEntity t,ShooterData d,SpellCard s){owner=o;target=t;}
+ Object nonSpellHost;
+ LivingEntity getOwner(){return owner;}
+ public LivingEntity self(){return this;}
+ public LivingEntity targetEntity(){return target;}
+ SHOOTER_METHODS
 }
 class GDMEntities {static final EntryType RUNTIME_DANMAKU=new EntryType(),RUNTIME_LASER=new EntryType(),TEXT_DANMAKU=new EntryType(),SHOOTER=new EntryType();static class EntryType{Object get(){return this;}}}
 interface CardHolder {
@@ -114,6 +128,16 @@ public class CheckPlayerSpellHolder {
   var shooter=trail.prepareShooter(new ShooterData(),new SpellCard());
   check(shooter!=null&&shooter.owner==player&&shooter.target==target,"trail shooter is null/wrong owner");
   trail.shoot(shooter);check(world.spawned.contains(shooter),"trail shooter never spawned");
+  var host = new Object();shooter.nonSpellHost = host;
+  var child = shooter.prepareShooter(new ShooterData(),new SpellCard());
+  var grandchild = child.prepareShooter(new ShooterData(),new SpellCard());
+  check(child.owner==player&&grandchild.owner==player,"nested shooter replaced original caster with emitter");
+  check(child.target==target&&grandchild.target==target,"nested shooter lost target");
+  check(child.nonSpellHost==host&&grandchild.nonSpellHost==host,"nested shooter lost nonspell host");
+  var childBullet=(RuntimeDanmakuBulletEntity)grandchild.prepareDanmaku(60,velocity,bulletType,DyeColor.WHITE);
+  var childLaser=(RuntimeDanmakuLaserEntity)grandchild.prepareLaser(60,velocity,velocity,4,laserType,DyeColor.WHITE);
+  check(childBullet.owner==player&&childBullet.restricted&&childBullet.captured,"nested bullet lost player targeting identity");
+  check(childLaser.owner==player&&childLaser.restricted&&childLaser.captured,"nested laser lost player targeting identity");
   check(trail.prepareDanmaku(30,velocity,bulletType,DyeColor.WHITE) instanceof RuntimeDanmakuBulletEntity,"trail drops runtime factories");
   var text=trail.prepareTextDanmaku(40,velocity,velocity,.4f,"ABC",0xff123456);
   check(text.restricted,"player text missing spell identity");
@@ -123,7 +147,7 @@ public class CheckPlayerSpellHolder {
   System.out.println("PASS: player/trail runtime factories, damage, callback holder, targets, cache and shooter forwarding");
  }
 }
-""".replace('PRODUCTION','\n'.join(sources))
+""".replace('PRODUCTION','\n'.join(sources)).replace('SHOOTER_METHODS', shooter_methods)
     with tempfile.TemporaryDirectory(prefix='gd-player-holder-') as directory:
         path=Path(directory)/'CheckPlayerSpellHolder.java';path.write_text(java,encoding='utf-8')
         subprocess.run(['javac','-encoding','UTF-8',str(path)],check=True)

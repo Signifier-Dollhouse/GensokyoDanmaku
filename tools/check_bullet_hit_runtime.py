@@ -47,7 +47,7 @@ class Vec3 {
  double length(){return Math.sqrt(lengthSqr());} Vec3 normalize(){return length()<1e-8?ZERO:scale(1/length());}
  double distanceToSqr(Vec3 v){return subtract(v).lengthSqr();}
 }
-class Level { boolean client; BlockHitResult block;boolean loaded=true;
+class Level { List<Player> players(){return List.of();} boolean client; BlockHitResult block;boolean loaded=true;
  Vec3 rayStart,rayEnd;
  boolean isClientSide(){return client;}boolean hasChunk(int x,int z){return loaded;}
  BlockHitResult clip(ClipContext c){rayStart=c.start;rayEnd=c.end;return block==null?new BlockHitResult(c.end,null,HitResult.Type.MISS):block;}}
@@ -73,7 +73,7 @@ class Entity {
  void setDeltaMovement(Vec3 v){vel=v;} float getBbHeight(){return 2;} boolean isAlive(){return true;}
  boolean isRemoved(){return false;} UUID getUUID(){return uuid;}
 }
-class LivingEntity extends Entity {} class Player extends LivingEntity {}
+class LivingEntity extends Entity {} class Player extends LivingEntity {Level level(){return new ServerLevel();}}
 class Mob extends LivingEntity { LivingEntity getTarget(){return null;} }
 class EntityType<T> {}
 class RegistryFriendlyByteBuf {} class CompoundTag {} interface NumberProvider {}
@@ -89,6 +89,7 @@ record ProjectileMovement(Vec3 vec,Vec3 rot){static ProjectileMovement of(Vec3 v
 record MoverInfo(int tickCount,Vec3 pos,Vec3 velocity,Entity entity) {}
 abstract class DanmakuMover {abstract ProjectileMovement move(MoverInfo info);}
 class ItemBulletEntity extends SimplifiedProjectile {
+ float damage;
  final Level level;Entity owner;int tickCount,life=10;float xOld,yOld,zOld;boolean valid=true;
  Object random=new Object();void refreshDimensions(){}float scale(){return 1;}
  void baseTick(){} void updateRotation(Vec3 v){}BlockPos blockPosition(){return new BlockPos((int)pos.x,(int)pos.z);}
@@ -100,6 +101,7 @@ class ItemBulletEntity extends SimplifiedProjectile {
  DanmakuMover mover;Runnable collision;int legacyExpiry;
  ItemBulletEntity(EntityType<?> t,Level l){level=l;} ItemBulletEntity(EntityType<?> t,LivingEntity o,Level l){this(t,l);owner=o;}
  Level level(){return level;} Entity getOwner(){return owner;} void setOwner(Entity entity){if(entity!=null)owner=entity;} boolean isAddedToLevel(){return false;} int getId(){return 1;}
+ void setup(float d,int l,boolean b,boolean e,Vec3 v){damage=d;life=l;vel=v;}
  int lifetime(){return life;} boolean isValid(){return valid&&tickCount<lifetime();}
  boolean checkBlockHit(){return true;} boolean canHitEntity(Entity e){return true;}
  void markErased(boolean kill){valid=false;} void setXRot(float f){} void setYRot(float f){} void setOldPosAndRot(){}

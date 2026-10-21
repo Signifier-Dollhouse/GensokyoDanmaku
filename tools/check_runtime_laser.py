@@ -179,6 +179,29 @@ System.out.println("PASS: absolute laser spawn, tangent velocity, initial rotati
 var turning=new CheckLaser();""")
 
 
+
+# Narrow adapters for newly inherited APIs. Direct callback tests below do not tick
+# a world; BulletFlight/LaserFlight broad-phase correctness is checked separately.
+SOURCES["org/jetbrains/annotations/Nullable.java"] = "package org.jetbrains.annotations;public @interface Nullable{}"
+key="net/minecraft/world/level/Level.java"
+SOURCES[key]=SOURCES[key].replace("public boolean isClientSide()", "public java.util.List<net.minecraft.world.entity.player.Player> players(){return java.util.List.of();}public boolean isClientSide()")
+key="net/minecraft/world/entity/Entity.java"
+SOURCES[key]=SOURCES[key].replace("public void setXRot", "public java.util.UUID getUUID(){return new java.util.UUID(0,1);}public void baseTick(){}public void setXRot",1)
+key="dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"
+SOURCES[key]=SOURCES[key].replace("public boolean valid=true;", "public float damage;public void setup(float damage,int life,float len,boolean wall,net.minecraft.world.phys.Vec3 vec){this.damage=damage;this.life=life;setDeltaMovement(vec);}public boolean valid=true;")
+key=PREFIX+"content/entity/danmaku/RuntimeDanmakuSupport.java"
+SOURCES[key]=SOURCES[key].replace("public static int expiry,hits;", "public static int expiry,hits;public static void runTrailForFlight(Object a,Object b,Object c,Object d,Object e){}")
+SOURCES[PREFIX+"content/entity/danmaku/LaserFlight.java"]="""package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
+import net.minecraft.world.phys.Vec3;
+class LaserFlight {
+ Vec3 start(){return Vec3.ZERO;}Vec3 incoming(){return Vec3.ZERO;}Vec3 end(){return Vec3.ZERO;}
+ java.util.List<net.minecraft.world.entity.player.Player> grazed(){return java.util.List.of();}
+ dev.xkmc.fastprojectileapi.collision.LaserHitHelper.LaserHitResult hit(){return null;}
+ void clearCollisionReferences(){}void collect(Object laser,Object movement){}
+}"""
+SOURCES["dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"]=SOURCES["dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"].replace("public float scale()", "public void doGraze(net.minecraft.world.entity.player.Player p){}public float scale()")
+
+
 def main():
     repo=Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="gd-laser-") as directory:

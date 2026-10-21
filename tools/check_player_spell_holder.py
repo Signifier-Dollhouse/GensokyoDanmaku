@@ -62,9 +62,10 @@ class ItemLaserEntity extends SimplifiedProjectile {
 }
 class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
  LivingEntity target;RuntimeDanmakuBulletEntity(Object type,LivingEntity owner,Level l){super(l);this.owner=owner;}
+ boolean restricted;void restrictPlayerSpellDamage(LivingEntity e){restricted=true;}
  void setRetargetTarget(LivingEntity e){target=e;}
 }
-class RuntimeDanmakuLaserEntity extends ItemLaserEntity {RuntimeDanmakuLaserEntity(Object type,LivingEntity owner,Level l){super(l);this.owner=owner;}}
+class RuntimeDanmakuLaserEntity extends ItemLaserEntity {boolean restricted;void restrictPlayerSpellDamage(LivingEntity e){restricted=true;} RuntimeDanmakuLaserEntity(Object type,LivingEntity owner,Level l){super(l);this.owner=owner;}}
 class TextDanmakuEntity extends RuntimeDanmakuLaserEntity {
  float length;String text;int color;Vec3 position;
  TextDanmakuEntity(Object type,LivingEntity owner,Level l){super(type,owner,l);}
@@ -98,10 +99,12 @@ public class CheckPlayerSpellHolder {
   DanmakuLaser laserType=new DanmakuLaser(){public float damage(){return 11;}public int setupLength(){return 8;}public Entry get(DyeColor c){return new Entry();}};
   var velocity=new Vec3(1,0,0);var bullet=holder.prepareDanmaku(60,velocity,bulletType,DyeColor.WHITE);
   check(bullet instanceof RuntimeDanmakuBulletEntity,"player bypasses GD bullet runtime");
-  check(bullet.damage==7&&!bullet.blockIgnored&&!bullet.entityIgnored,"player damage/collision defaults lost");
+  check(bullet.damage==7&&bullet.blockIgnored&&bullet.entityIgnored,"player damage/collision defaults lost");
   check(((RuntimeDanmakuBulletEntity)bullet).target==target,"retarget context missing");
+  check(((RuntimeDanmakuBulletEntity)bullet).restricted,"player bullet missing spell identity");
   var laser=holder.prepareLaser(80,velocity,velocity,4,laserType,DyeColor.WHITE);
-  check(laser instanceof RuntimeDanmakuLaserEntity&&laser.damage==11&&!laser.entityIgnored&&laser.setupLength==8,"player bypasses laser runtime/damage");
+  check(laser instanceof RuntimeDanmakuLaserEntity&&laser.damage==11&&laser.entityIgnored&&laser.setupLength==8,"player bypasses laser runtime/damage");
+  check(((RuntimeDanmakuLaserEntity)laser).restricted,"player laser missing spell identity");
   bullet.afterExpiry=new TrailAction();holder.shoot(bullet);holder.shoot(laser);
   check(spell.cache.size()==2&&world.spawned.size()==2,"player spell cache/spawn missing");
   check(bullet.afterExpiry.holder==holder,"callback context replaced with API holder");
@@ -113,6 +116,7 @@ public class CheckPlayerSpellHolder {
   trail.shoot(shooter);check(world.spawned.contains(shooter),"trail shooter never spawned");
   check(trail.prepareDanmaku(30,velocity,bulletType,DyeColor.WHITE) instanceof RuntimeDanmakuBulletEntity,"trail drops runtime factories");
   var text=trail.prepareTextDanmaku(40,velocity,velocity,.4f,"ABC",0xff123456);
+  check(text.restricted,"player text missing spell identity");
   check(text.owner==player&&text.damage==13&&text.life==40&&text.setupLength==3,"text owner/typed damage/setup missing");
   check(text.text.equals("ABC")&&text.color==0xff123456&&text.position.y==-1,"text factory lost content/beam anchor");
   trail.shoot(text);check(spell.cache.contains(text)&&world.spawned.contains(text),"text bypassed player cache/spawn");

@@ -1366,8 +1366,12 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		}
 
 		protected void eraseDanmaku(Player player) {
-			if (getTarget(player) instanceof vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost host) {
+			LivingEntity target = getTarget(player);
+			if (target instanceof vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost host) {
 				host.eraseDanmaku(player);
+			} else if (target != null) {
+				var driver = vibe.liteming.gensokyodanmaku.content.spell.runtime.MobSpellManager.getDriver(target);
+				if (driver != null) driver.eraseDanmaku(player);
 			}
 		}
 

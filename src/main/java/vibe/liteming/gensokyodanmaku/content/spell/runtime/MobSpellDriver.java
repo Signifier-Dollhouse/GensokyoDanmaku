@@ -71,15 +71,22 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser {
 		}
 
 		boolean hasMobTarget = !(host instanceof Mob) || target != null;
-		if (runtime != null && !runtime.isFinished() && hasMobTarget) {
-			runtime.tick(this);
-			spellTickCount++;
-			applySpellMovement();
+		if (runtime != null && hasMobTarget) {
+			if (!runtime.isFinished()) {
+				runtime.tick(this);
+				spellTickCount++;
+				applySpellMovement();
+			} else {
+				// A collision hold may outlive the final phase. Advance its release
+				// clock without restarting the completed attack pattern.
+				runtime.tickDelayed(this);
+			}
 		}
 
 		danmakuHolder.tickDanmaku(host, host);
 
-		if (runtime != null && runtime.isFinished() && danmakuHolder.isEmpty()) {
+		if (runtime != null && runtime.isFinished() && danmakuHolder.isEmpty()
+				&& !runtime.hasPendingHoldActions()) {
 			stop();
 			return false;
 		}

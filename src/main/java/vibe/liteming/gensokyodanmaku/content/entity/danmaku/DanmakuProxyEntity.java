@@ -231,12 +231,16 @@ public class DanmakuProxyEntity extends PathfinderMob
 			}
 			applySpellMovement();
 		}
+		if (runtime != null && generationStopped) {
+			// Key-up stops the attack pattern, not a held projectile's release.
+			runtime.tickDelayed(this);
+		}
 		// Existing virtual projectiles continue to move, collide, expire, and run
 		// their own callbacks after a non-spell key-up/toggle-off.
 		tickDanmaku();
 
 		if (SpellProxyLifecycle.shouldFinishStoppedGeneration(generationStopped,
-				danmakuHolder.isEmpty())) {
+				danmakuHolder.isEmpty()) && (runtime == null || !runtime.hasPendingHoldActions())) {
 			finishStoppedGeneration();
 			return;
 		}
@@ -597,7 +601,8 @@ public class DanmakuProxyEntity extends PathfinderMob
 	 */
 	public boolean isFinished() {
 		if (isRemoved()) return true;
-		if (generationStopped) return danmakuHolder.isEmpty();
+		if (generationStopped) return danmakuHolder.isEmpty()
+				&& (runtime == null || !runtime.hasPendingHoldActions());
 		boolean runtimeFinished = runtime != null && runtime.isFinished();
 		boolean pendingHold = runtime != null && runtime.hasPendingHoldActions();
 		return SpellProxyLifecycle.isFinished(maxDuration, spellTickCount,

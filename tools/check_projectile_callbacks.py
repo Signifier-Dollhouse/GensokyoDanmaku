@@ -33,10 +33,11 @@ record Vec3(double x,double y,double z) {
  Vec3 normalize(){return scale(1/length());}
 }
 class Entity {}
-class Level {boolean isClientSide(){return false;}}
+class Level {boolean client;boolean isClientSide(){return client;}}
 class SimplifiedProjectile extends Entity {
  int tickCount; Vec3 pos=new Vec3(3,4,5),vel=new Vec3(1,0,0);
- Vec3 position(){return pos;} Vec3 getDeltaMovement(){return vel;} Level level(){return new Level();}
+ final Level world=new Level();
+ Vec3 position(){return pos;} Vec3 getDeltaMovement(){return vel;} Level level(){return world;}
 }
 class DanmakuBulletEntity extends SimplifiedProjectile {int lifetime(){return 100;}}
 class ItemBulletEntity extends DanmakuBulletEntity {float scale(){return 7;}}
@@ -91,6 +92,13 @@ public class CheckProjectileCallbacks {
   check(e.kind()==ProjectileCallbackContext.Kind.EXPIRY && e.laserEnd().equals(l.laserEnd()),"expiry lost beam geometry");
   beam.wall=-1;beam.tickCount=6;RuntimeDanmakuSupport.runTrailBeforeMove(beam);
   var full=laserData.onTrail.events.getLast();check(full.laserEnd().equals(full.laserClippedEnd()),"unclipped laser end");
+  var preview=new RuntimeDanmakuLaserEntity();preview.world.client=true;preview.tickCount=3;preview.vel=Vec3.ZERO;preview.wall=8;
+  var previewData=attach(preview);RuntimeDanmakuSupport.runTrailBeforeMove(preview);
+  check(previewData.onTrail.events.isEmpty(),"live client ran authoritative trail");
+  RuntimeDanmakuSupport.runPreviewTrailBeforeMove(preview);var p=previewData.onTrail.events.getFirst();
+  check(p.position().equals(l.position())&&p.laserEnd().equals(l.laserEnd())&&p.laserClippedEnd().equals(l.laserClippedEnd()),"preview/live laser trail geometry diverged");
+  int before=laserData.onTrail.events.size();RuntimeDanmakuSupport.runPreviewTrailBeforeMove(beam);
+  check(laserData.onTrail.events.size()==before,"editor path ran on server");
   System.out.println("PASS: trail age/interval; spawn size/spread/lifetime/color; stationary laser direction/anchor/endpoints; expiry geometry");
  }
 }

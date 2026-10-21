@@ -148,6 +148,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 		if (level().isClientSide()) return;
 		DanmakuEntityHelper.ProjectileData data = DanmakuEntityHelper.get(this);
 		Vec3 start = position().add(0, getBbHeight() / 2f, 0);
+		Vec3 movementStart = new Vec3(xOld, yOld + getBbHeight() / 2.0, zOld);
 		Vec3 direction = getForward();
 		Vec3 end = start.add(direction.scale(getLength()));
 		for (EntityHitResult entityHit : hit.ehit()) {
@@ -155,7 +156,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 			// Damage/STG cooldowns, rather than a lifetime UUID set, gate repeat hits.
 			RuntimeDanmakuSupport.hurtTarget(this, entityHit);
 			SpellHitContext context = SpellHitContext.laserHit(this, SpellHitContext.HitType.ENTITY,
-					position(), getDeltaMovement(), new Vec3(xOld, yOld, zOld), position(), direction,
+					start, getDeltaMovement(), movementStart, start, direction,
 					start, end, hit.dst(), entityHit.getLocation(), null, entityHit.getEntity());
 			if (data != null && data.onHitEntity != null && data.onHitEntity.hasRuntimeContext()) data.onHitEntity.executeEntityHit(context);
 			HitBehavior behavior = context.isTerminal() ? null : data == null ? HitBehavior.CONTINUE : data.hitBehaviorEntity;
@@ -168,7 +169,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 		}
 		if (hit.bhit() != null) {
 			SpellHitContext context = SpellHitContext.laserHit(this, SpellHitContext.HitType.BLOCK,
-					position(), getDeltaMovement(), new Vec3(xOld, yOld, zOld), position(), direction,
+					start, getDeltaMovement(), movementStart, start, direction,
 					start, end, hit.dst(), hit.bhit().getLocation(), new Vec3(
 							hit.bhit().getDirection().getNormal().getX(), hit.bhit().getDirection().getNormal().getY(),
 							hit.bhit().getDirection().getNormal().getZ()), null);

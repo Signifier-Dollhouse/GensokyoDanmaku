@@ -71,6 +71,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 		public boolean consumedCallback = false;
 		public boolean expirySuppressed = false;
 		public boolean expiryRan = false;
+		public boolean blockPassThrough = false;
 
 		public boolean tryConsumeHitCallback() {
 			if (!consumedCallback) {
@@ -133,6 +134,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 	private void forgetProjectile(SimplifiedProjectile p) {
 		entityHitProjectiles.remove(p);
 		blockContactStates.remove(p);
+		if (p instanceof ItemLaserEntity laser) laserStates.remove(laser);
 	}
 	private final java.util.Set<SimplifiedProjectile> entityHitProjectiles = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
 	/** Preview statistic: distinct projectiles that have collided with the entity target. */
@@ -372,27 +374,18 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 				// Replicate ClientDanmakuCache.tick() behavior exactly
 				sp.setOldPosAndRot();
 				++sp.tickCount;
-				sp.tick();
-				// Runtime entities only execute hooks on the server. The editor owns
-				// its local simulation and must execute live trail callbacks itself.
 				if (sp.isValid()) {
-					var data = DanmakuEntityHelper.get(sp);
-					if (data != null && data.onTrail != null && data.onTrail.hasRuntimeContext()
-							&& sp.tickCount % Math.max(1, data.trailInterval) == 0) {
-						Vec3 pos = sp.position();
-						Vec3 old = new Vec3(sp.xOld, sp.yOld, sp.zOld);
-						var callback = ProjectileCallbackContext.point(ProjectileCallbackContext.Kind.TRAIL,
-								sp, pos, sp.getDeltaMovement(), old, pos, null, null, null);
-						data.onTrail.execute(data.onTrail.cachedHolder(), callback);
-					}
+					vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuSupport
+							.runPreviewTrailBeforeMove(sp);
 				}
+				sp.tick();
 				if (!sp.isValid()) {
 					// ClientLevel never invokes terminate(). Keep natural expiry separate
 					// from explicit discard/expire and run each callback once.
 					if (e instanceof ItemBulletEntity bullet) bulletState(bullet).runPreviewNaturalExpiry();
 					else if (e instanceof ItemLaserEntity laser) {
 						getLaserState(laser).runExpiry(this, laser, createPreviewLaserExpiryContext(
-								laser, laser.position(), laser.getDeltaMovement()));
+								laser, previewBeamStart(laser), laser.getDeltaMovement()));
 					}
 					forgetProjectile(sp);
 					iterator.remove();
@@ -433,6 +426,9 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 					: java.util.Optional.empty();
 			if (projectile instanceof ItemLaserEntity laser) {
 				laser.earlyTerminate = blockHit.map(hit -> Math.sqrt(hit.distanceSqr())).orElse(-1.0);
+				if (laser instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity runtimeLaser) {
+					runtimeLaser.applyWallProjection(laser.earlyTerminate);
+				}
 			}
 			if (!entityHitProjectiles.contains(projectile)) {
 				findTargetHit(projectile, getEntityTargetCollisionBox(), PreviewTarget.HitType.ENTITY)
@@ -480,7 +476,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 			if (type == PreviewTarget.HitType.ENTITY) {
 				targetBox = targetBox.inflate(laser.getEffectiveHitRadius());
 			}
-			from = laser.position();
+			from = previewBeamStart(laser);
 			float length = type == PreviewTarget.HitType.BLOCK
 					? (float) laser.getLength() : laser.effectiveLength(0);
 			to = from.add(laser.getForward().scale(length));
@@ -528,6 +524,12 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 
 	private boolean shouldProbeBlock(SimplifiedProjectile projectile) {
 		if (projectile instanceof ItemBulletEntity bullet) return !bulletState(bullet).isHolding();
+		if (projectile instanceof ItemLaserEntity laser) {
+			if (getLaserState(laser).blockPassThrough) return false;
+			var data = DanmakuEntityHelper.get(laser);
+			return data != null && (data.onHitBlock != null
+					|| data.hitBehaviorBlock != vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior.CONTINUE);
+		}
 		return !(projectile instanceof dev.xkmc.fastprojectileapi.entity.BaseProjectile base)
 				|| base.checkBlockHit();
 	}
@@ -560,6 +562,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 			// fallback behavior for that laser.  An entity callback does not suppress
 			// clipping/expiry handling for a simultaneous wall hit.
 			if (effect == LaserHitDispositionEffect.KEEP && hit.type() == PreviewTarget.HitType.BLOCK) {
+				passPreviewLaserThroughBlocks(laser, state);
 				return;
 			}
 			applyPreviewLaserDisposition(laser, hitContext, effect);
@@ -583,12 +586,25 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 		if (priorKeepOnBlock) return;
 		switch (LaserBlockHitEffect.from(behavior)) {
 			case PASS_THROUGH -> {
+				passPreviewLaserThroughBlocks(laser, state);
 			}
 			case CLIP_ONLY -> {
 			}
 			case CLIP_AND_SUPPRESS_EXPIRY -> state.suppressExpiry();
 			case CLIP_AND_RUN_EXPIRY -> state.runExpiry(this, laser, hitContext.callbackContext().orElseThrow().asExpiry(hit.position(), hitContext.incomingVelocity()));
 		}
+	}
+
+	private static void passPreviewLaserThroughBlocks(ItemLaserEntity laser, PreviewLaserState state) {
+		state.blockPassThrough = true;
+		laser.earlyTerminate = -1;
+		if (laser instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity runtimeLaser) {
+			runtimeLaser.applyWallProjection(-1);
+		}
+	}
+
+	private static Vec3 previewBeamStart(ItemLaserEntity laser) {
+		return laser.position().add(0, laser.getBbHeight() / 2.0, 0);
 	}
 
 	private void applyPreviewLaserDisposition(ItemLaserEntity laser, SpellHitContext hitContext,
@@ -610,17 +626,17 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 
 	private SpellHitContext createPreviewLaserHitContext(ItemLaserEntity laser, PreviewHit hit) {
 		Vec3 direction = laser.getForward();
-		Vec3 start = laser.position();
+		Vec3 start = previewBeamStart(laser);
 		Vec3 end = start.add(direction.scale(laser.getLength()));
-		Vec3 clippedEnd = laser.checkBlockHit() && laser.earlyTerminate >= 0
+		Vec3 clippedEnd = !getLaserState(laser).blockPassThrough && laser.earlyTerminate >= 0
 				? start.add(direction.scale(Math.min(laser.getLength(), laser.earlyTerminate))) : end;
 		if (hit.type() == PreviewTarget.HitType.BLOCK) clippedEnd = hit.position();
-		Vec3 movementStart = new Vec3(laser.xOld, laser.yOld, laser.zOld);
-		Vec3 movementEnd = laser.position();
+		Vec3 movementStart = new Vec3(laser.xOld, laser.yOld + laser.getBbHeight() / 2.0, laser.zOld);
+		Vec3 movementEnd = start;
 		SpellHitContext.HitType type = hit.type() == PreviewTarget.HitType.BLOCK
 				? SpellHitContext.HitType.BLOCK : SpellHitContext.HitType.ENTITY;
 		Entity hitEntity = type == SpellHitContext.HitType.ENTITY ? targetEntity() : null;
-		return SpellHitContext.laserHit(laser, type, laser.position(), laser.getDeltaMovement(),
+		return SpellHitContext.laserHit(laser, type, start, laser.getDeltaMovement(),
 				movementStart, movementEnd, direction, start, end, clippedEnd, hit.position(),
 				hit.normal(), hitEntity);
 	}
@@ -628,13 +644,13 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 	private ProjectileCallbackContext createPreviewLaserExpiryContext(ItemLaserEntity laser,
 			Vec3 position, Vec3 velocity) {
 		Vec3 direction = laser.getForward();
-		Vec3 start = laser.position();
+		Vec3 start = previewBeamStart(laser);
 		Vec3 end = start.add(direction.scale(laser.getLength()));
-		Vec3 clippedEnd = laser.checkBlockHit() && laser.earlyTerminate >= 0
+		Vec3 clippedEnd = !getLaserState(laser).blockPassThrough && laser.earlyTerminate >= 0
 				? start.add(direction.scale(Math.min(laser.getLength(), laser.earlyTerminate))) : end;
-		Vec3 movementStart = new Vec3(laser.xOld, laser.yOld, laser.zOld);
+		Vec3 movementStart = new Vec3(laser.xOld, laser.yOld + laser.getBbHeight() / 2.0, laser.zOld);
 		var callback = ProjectileCallbackContext.laser(ProjectileCallbackContext.Kind.EXPIRY, laser,
-				laser.position(), velocity, movementStart, laser.position(), direction,
+				start, velocity, movementStart, start, direction,
 				velocity.length(), start, end, clippedEnd, null, null, null);
 		return callback.asExpiry(position, velocity);
 	}
@@ -876,6 +892,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 		pendingEntities.clear();
 		entityHitProjectiles.clear();
 		blockContactStates.clear();
+		laserStates.clear();
 		safetyTripped = false;
 		targetVelocity = Vec3.ZERO;
 		clearPreviewSpellCircle();

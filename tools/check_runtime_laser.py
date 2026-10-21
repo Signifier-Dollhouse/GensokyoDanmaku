@@ -53,7 +53,8 @@ PREFIX+"content/spell/action/HitBehavior.java": "package vibe.liteming.gensokyod
 PREFIX+"content/spell/runtime/SpellHitContext.java": """package vibe.liteming.gensokyodanmaku.content.spell.runtime;
 public class SpellHitContext{public enum HitType{ENTITY,BLOCK}public enum HitDisposition{UNRESOLVED,CONTINUE,DISCARD,EXPIRE}
 public HitDisposition d=HitDisposition.UNRESOLVED;public HitDisposition disposition(){return d;}
-public boolean isTerminal(){return d!=HitDisposition.UNRESOLVED;}public static SpellHitContext laserHit(Object...args){return new SpellHitContext();}}""",
+public boolean isTerminal(){return d!=HitDisposition.UNRESOLVED;}public static Object[] lastArgs;
+public static SpellHitContext laserHit(Object...args){lastArgs=args;return new SpellHitContext();}}""",
 PREFIX+"content/spell/runtime/DanmakuEntityHelper.java": """package vibe.liteming.gensokyodanmaku.content.spell.runtime;
 import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
 public class DanmakuEntityHelper{public static ProjectileData data;
@@ -86,6 +87,8 @@ check(Math.abs(turning.getXRot()-80)<0.001,"laser mover direction was damped ins
 var data=new DanmakuEntityHelper.ProjectileData();DanmakuEntityHelper.data=data;
 var wall=new Vec3(0,0.2f,10);var hit=new LaserHitResult(wall,new BlockHitResult(wall),java.util.List.of());
 data.hitBehaviorBlock=HitBehavior.DISCARD;var laser=new CheckLaser();laser.onHit(hit);
+check(SpellHitContext.lastArgs[2].equals(SpellHitContext.lastArgs[7]),"live callback anchor is not beam start");
+check(Math.abs(((Vec3)SpellHitContext.lastArgs[4]).y()-0.2f)<0.001,"live movement start is below beam");
 check(laser.isValid(),"fallback DISCARD erased entire beam before rendering");
 check(Math.abs(laser.effectiveLength(0)-10)<0.001,"beam not clipped to wall");
 check(laser.consumeProjectionDirty() && !laser.consumeProjectionDirty(),"projection must send only changes");

@@ -15,7 +15,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.runtime.ProjectileCallbackCon
 import net.minecraft.world.phys.Vec3;
 
 /** Shared server-side collision policy for data-driven danmaku entities. */
-final class RuntimeDanmakuSupport {
+public final class RuntimeDanmakuSupport {
 
 	private RuntimeDanmakuSupport() {}
 
@@ -94,6 +94,16 @@ final class RuntimeDanmakuSupport {
 
 	static void runTrailBeforeMove(SimplifiedProjectile source) {
 		if (source.level().isClientSide()) return;
+		runTrail(source);
+	}
+
+	/** Explicit editor simulation path; live client projectiles never call this. */
+	public static void runPreviewTrailBeforeMove(SimplifiedProjectile source) {
+		if (!source.level().isClientSide()) return;
+		runTrail(source);
+	}
+
+	private static void runTrail(SimplifiedProjectile source) {
 		var data = DanmakuEntityHelper.get(source);
 		DataDrivenTrailAction action = data == null ? null : data.onTrail;
 		if (action == null || !action.hasRuntimeContext()) return;

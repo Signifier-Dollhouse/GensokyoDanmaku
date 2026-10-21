@@ -2,8 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.client;
 
 import dev.xkmc.danmakuapi.api.IDanmakuEntity;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
-import vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity;
-import vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.SpellProjectileTargets;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
 import vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
@@ -22,12 +21,8 @@ public final class DanmakuClientState {
 	/** YH uses the projectile's emission snapshot before owner-level packet fading. */
 	public static boolean isFriendlyToLocalPlayer(SimplifiedProjectile projectile) {
 		Player player = Minecraft.getInstance().player;
-		if (player != null) {
-			if (projectile instanceof RuntimeDanmakuBulletEntity bullet
-					&& bullet.isPlayerSpellProjectile()) return !bullet.isHarmfulToPlayer(player.getUUID());
-			if (projectile instanceof RuntimeDanmakuLaserEntity laser
-					&& laser.isPlayerSpellProjectile()) return !laser.isHarmfulToPlayer(player.getUUID());
-		}
+		if (player != null && projectile instanceof SpellProjectileTargets spell
+				&& spell.hasHarmfulPlayerSnapshot()) return !spell.isHarmfulToPlayer(player.getUUID());
 		return projectile instanceof IDanmakuEntity danmaku && danmaku.isClientFriendly();
 	}
 

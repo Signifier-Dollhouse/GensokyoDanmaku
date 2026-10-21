@@ -69,6 +69,7 @@ public interface LivingCardHolder extends CardHolder {
 		var danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuBulletEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.RUNTIME_DANMAKU.get(), shooter(), self().level());
 		danmaku.setPos(center());
+		danmaku.captureHarmfulPlayerSnapshot(shooter(), targetEntity());
 		if (shooter() instanceof net.minecraft.world.entity.player.Player)
 			danmaku.restrictPlayerSpellDamage(targetEntity());
 		danmaku.setItem(type.get(color).asStack());
@@ -83,6 +84,7 @@ public interface LivingCardHolder extends CardHolder {
 	default ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 vec, float len, DanmakuLaser type, DyeColor color) {
 		vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.RUNTIME_LASER.get(), shooter(), self().level());
+		danmaku.captureHarmfulPlayerSnapshot(shooter(), targetEntity());
 		if (shooter() instanceof net.minecraft.world.entity.player.Player)
 			danmaku.restrictPlayerSpellDamage(targetEntity());
 		danmaku.setItem(type.get(color).asStack());
@@ -103,6 +105,7 @@ public interface LivingCardHolder extends CardHolder {
 		var danmaku = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.TextDanmakuEntity(
 				vibe.liteming.gensokyodanmaku.init.registrate.GDMEntities.TEXT_DANMAKU.get(), shooter(), self().level());
 		danmaku.configureText(text, size, textColor);
+		danmaku.captureHarmfulPlayerSnapshot(shooter(), targetEntity());
 		if (shooter() instanceof net.minecraft.world.entity.player.Player)
 			danmaku.restrictPlayerSpellDamage(targetEntity());
 		var type = dev.xkmc.danmakuapi.init.registrate.DanmakuItems.Laser.PENCIL;

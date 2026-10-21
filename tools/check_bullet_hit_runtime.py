@@ -37,6 +37,7 @@ def main():
         'public interface RetainedDanmakuOwner', 'interface RetainedDanmakuOwner')
     java = r'''
 import java.util.*;
+interface SpellProjectileTargets {}
 @interface SerialClass {} @interface SerialField {} @interface Nullable {}
 class Vec3 {
  final double x,y,z; static final Vec3 ZERO=new Vec3(0,0,0);

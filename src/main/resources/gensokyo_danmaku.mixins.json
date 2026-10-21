@@ -22,6 +22,7 @@
     "DanmakuApiBulletHitMixin",
     "DanmakuApiGrazeHelperMixin",
     "DanmakuApiLaserHitMixin",
+    "SpellProjectileTargetsMixin",
     "CurtainFakeConnectionMixin",
     "ItemSpellCacheAccessor",
     "LivingEntityLootInvoker"

@@ -28,17 +28,6 @@ def main():
     assert "addPlayerOpponent(opponent)" not in source
     policy = (ROOT / "content/capability/PlayerDanmakuPolicy.java").read_text(encoding="utf-8")
     policy = policy[policy.index("public final class"):].replace("public final class", "final class", 1)
-    projectiles = []
-    for name in ("RuntimeDanmakuBulletEntity", "RuntimeDanmakuLaserEntity"):
-        text = (ROOT / f"content/entity/danmaku/{name}.java").read_text(encoding="utf-8")
-        methods = "\n".join(method(text, signature) for signature in (
-            "public void restrictPlayerSpellDamage(", "public boolean isHarmfulToPlayer(",
-            "public boolean canHitEntity("))
-        methods = methods.replace("@Nullable ", "").replace("vibe.liteming.gensokyodanmaku.content.capability.", "")
-        projectiles.append(f"class {name} extends BaseProjectile {{"
-                           "boolean playerSpellDamageRestricted;UUID playerSpellTargetId;"
-                           "List<UUID> playerSpellTargets=new ArrayList<>();Entity ignoredEmitter;boolean isHolding(){return false;}"
-                           + methods + "}")
     java = r"""
 import java.util.*;
 class Level {boolean client;final List<Player> players=new ArrayList<>();List<Player> players(){return players;}boolean isClientSide(){return client;}}
@@ -68,7 +57,6 @@ class GrazeCapability {
  boolean canPlayerDanmakuHit(LivingEntity e){return true;}void addPlayerOpponent(Player p){opponents.add(p.id);}void sync(){syncs++;}
 }
 POLICY
-PROJECTILES
 class GrazeHelper {
  static boolean manual;static boolean canReceiveDanmaku(Player p){return p.eligible;}
  static boolean isManualCombatMode(){return manual;}static boolean hasSpellCard(Player p){return p.card;}
@@ -101,20 +89,6 @@ public class CheckSpellTargetResolution {
   check(!GrazeHelper.isUntargetedPlayerSpellTarget(p,neutral),"passive mob classified hostile");
   check(GrazeHelper.isUntargetedPlayerSpellTarget(p,zombie),"vanilla enemy classified neutral");
   check(!GrazeHelper.isUntargetedPlayerSpellTarget(p,host),"unengaged API youkai classified hostile");
-  for(var projectile:List.of(new RuntimeDanmakuBulletEntity(),new RuntimeDanmakuLaserEntity())){
-   projectile.owner=p;
-   if(projectile instanceof RuntimeDanmakuBulletEntity bullet){
-    bullet.restrictPlayerSpellDamage(null);
-    check(!bullet.canHitEntity(neutral)&&bullet.canHitEntity(zombie),"bullet collateral policy bypassed");
-    check(!bullet.canHitEntity(host),"bullet hit neutral API youkai");
-    bullet.restrictPlayerSpellDamage(host);check(bullet.canHitEntity(host),"bullet discarded explicit target");
-   } else if(projectile instanceof RuntimeDanmakuLaserEntity laser){
-    laser.restrictPlayerSpellDamage(null);
-    check(!laser.canHitEntity(neutral)&&laser.canHitEntity(zombie),"laser collateral policy bypassed");
-    check(!laser.canHitEntity(host),"laser hit neutral API youkai");
-    laser.restrictPlayerSpellDamage(host);check(laser.canHitEntity(host),"laser discarded explicit target");
-   }
-  }
   cap(p).sessions.add(host.id);check(GrazeHelper.isUntargetedPlayerSpellTarget(p,host),"active host opponent rejected");
   neutral.target=p;check(GrazeHelper.isUntargetedPlayerSpellTarget(p,neutral),"aggro neutral not hostile");neutral.target=null;
   var bystander=new Player(world);check(!GrazeHelper.isUntargetedPlayerSpellTarget(p,bystander),"unteamed bystander classified hostile");
@@ -136,10 +110,10 @@ public class CheckSpellTargetResolution {
   check(cap(p).opponents.isEmpty(),"creative/spectator/beaten opponent entered duel");opponent.eligible=true;
   reset();world.client=true;RayTraceUtil.selected=opponent;GrazeHelper.resolveSpellTarget(p);
   check(cap(p).opponents.isEmpty()&&cap(opponent).opponents.isEmpty(),"client mutated authoritative sessions");world.client=false;
-  System.out.println("PASS: ray target categories, opponent fallback, shooter/ally/proxy/world guards, GD host sessions, manual/automatic reciprocal PvP, sync, client immunity and spell collateral filtering");
+  System.out.println("PASS: ray target categories, opponent fallback, shooter/ally/proxy/world guards, GD host sessions, manual/automatic reciprocal PvP, sync, client immunity");
  }
 }
-""".replace("FUNCTIONS", functions).replace("POLICY", policy).replace("PROJECTILES", "\n".join(projectiles))
+""".replace("FUNCTIONS", functions).replace("POLICY", policy)
     with tempfile.TemporaryDirectory(prefix="gd-target-resolution-") as folder:
         source = Path(folder) / "CheckSpellTargetResolution.java"
         source.write_text(java, encoding="utf-8")

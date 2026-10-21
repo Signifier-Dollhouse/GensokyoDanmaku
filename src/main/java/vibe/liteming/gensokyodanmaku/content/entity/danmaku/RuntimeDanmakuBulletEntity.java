@@ -28,11 +28,12 @@ import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellHitContext;
 
 /** Item bullet with authoritative data-driven hit callbacks. */
 @SerialClass
-public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements RetainedDanmakuOwner {
+public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements RetainedDanmakuOwner, SpellProjectileTargets {
 	@SerialField private boolean retainOwnerAfterRemoval;
 	/** Freeze eligible player targets when the spell projectile is emitted. */
 	@SerialField private boolean playerSpellDamageRestricted;
 	@SerialField @Nullable private UUID playerSpellTargetId;
+	@SerialField private boolean harmfulPlayerSnapshotPresent;
 	@SerialField private List<UUID> playerSpellTargets = new ArrayList<>();
 	private Entity retainedOwner;
 
@@ -178,21 +179,20 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	public void restrictPlayerSpellDamage(@Nullable LivingEntity target) {
 		playerSpellDamageRestricted = true;
 		playerSpellTargetId = target == null ? null : target.getUUID();
-		playerSpellTargets.clear();
-		if (getOwner() instanceof Player player) {
-			var capability = vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER.get(player);
-			if (target instanceof Player selected && capability.canPlayerDanmakuHit(selected))
-				playerSpellTargets.add(selected.getUUID());
-			for (Player candidate : player.level().players()) {
-				if (candidate != target && capability.canPlayerDanmakuHit(candidate)) playerSpellTargets.add(candidate.getUUID());
-			}
-		}
 	}
 	public boolean isPlayerSpellProjectile() { return playerSpellDamageRestricted; }
+	public @Nullable UUID playerSpellTargetId() { return playerSpellTargetId; }
+	public void setHarmfulPlayerSnapshot(java.util.Collection<UUID> players) {
+		harmfulPlayerSnapshotPresent = true;
+		playerSpellTargets.clear();
+		playerSpellTargets.addAll(players);
+	}
+	public boolean hasHarmfulPlayerSnapshot() { return harmfulPlayerSnapshotPresent; }
 	/** Emission-time eligibility, shared by collision and client visibility. */
 	public boolean isHarmfulToPlayer(UUID playerId) {
-		return !playerSpellDamageRestricted || playerSpellTargets.contains(playerId);
+		return !harmfulPlayerSnapshotPresent || playerSpellTargets.contains(playerId);
 	}
+
 	public void configureCollision(boolean collideBlocks, boolean collideEntities) {
 		setup(damage, lifetime(), !collideBlocks, !collideEntities, getDeltaMovement());
 	}
@@ -285,17 +285,6 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity implements Reta
 	public boolean canHitEntity(Entity target) {
 		if (target == ignoredEmitter) return false;
 		if (isHolding() || !super.canHitEntity(target)) return false;
-		Entity owner = getOwner();
-		if (owner instanceof Player player && target instanceof LivingEntity living) {
-			if (!vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER
-					.get(player).canPlayerDanmakuHit(living)) return false;
-			if (playerSpellDamageRestricted) {
-				if (living instanceof Player && !isHarmfulToPlayer(living.getUUID())) return false;
-				if (!(living instanceof Player) && !living.getUUID().equals(playerSpellTargetId)
-						&& !vibe.liteming.gensokyodanmaku.content.capability.GrazeHelper
-								.isUntargetedPlayerSpellTarget(player, living)) return false;
-			}
-		}
 		return true;
 	}
 

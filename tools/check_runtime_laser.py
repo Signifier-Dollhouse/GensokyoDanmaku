@@ -203,6 +203,8 @@ class LaserFlight {
 SOURCES["dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"]=SOURCES["dev/xkmc/danmakuapi/content/entity/ItemLaserEntity.java"].replace("public float scale()", "public void doGraze(net.minecraft.world.entity.player.Player p){}public float scale()")
 
 
+SOURCES[PREFIX+"content/entity/danmaku/SpellProjectileTargets.java"]="package vibe.liteming.gensokyodanmaku.content.entity.danmaku;public interface SpellProjectileTargets {}"
+
 def main():
     repo=Path(__file__).resolve().parents[1]
     with tempfile.TemporaryDirectory(prefix="gd-laser-") as directory:

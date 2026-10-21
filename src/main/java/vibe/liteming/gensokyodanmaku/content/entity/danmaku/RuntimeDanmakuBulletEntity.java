@@ -55,7 +55,8 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
 		inTick = true;
 		movedByHit = false;
 		try { super.tick(); } finally { inTick = false; }
-		if (!level().isClientSide() && isAddedToLevel() && getOwner() instanceof LivingEntity host) {
+		if (!level().isClientSide() && pendingReset != null && isAddedToLevel()
+				&& getOwner() instanceof LivingEntity host) {
 			DanmakuMotionToClient.send(host, java.util.List.of(this));
 		}
 	}
@@ -182,6 +183,10 @@ public class RuntimeDanmakuBulletEntity extends ItemBulletEntity {
 		var reset = pendingReset;
 		pendingReset = null;
 		return reset;
+	}
+
+	boolean hasPendingMotionReset() {
+		return pendingReset != null;
 	}
 	public void applyMotionReset(DanmakuMotionToClient.Reset reset) {
 		tickCount = reset.age();

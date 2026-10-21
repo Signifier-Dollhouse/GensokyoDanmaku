@@ -64,6 +64,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 		projectionDirty = false;
 		return dirty;
 	}
+	public boolean isProjectionDirty() { return projectionDirty; }
 	private void projectWall(double distance) {
 		if (Math.abs(wallDistance - distance) < 1.0e-4) return;
 		wallDistance = distance;
@@ -141,7 +142,8 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity {
 		}
 		if (!level().isClientSide() && !erased && isValid()) RuntimeDanmakuSupport.runTrailBeforeMove(this);
 		super.tick();
-		if (!level().isClientSide() && isAddedToLevel() && getOwner() instanceof LivingEntity owner) {
+		if (!level().isClientSide() && projectionDirty && isAddedToLevel()
+				&& getOwner() instanceof LivingEntity owner) {
 			LaserProjectionToClient.send(owner, java.util.List.of(this));
 		}
 	}

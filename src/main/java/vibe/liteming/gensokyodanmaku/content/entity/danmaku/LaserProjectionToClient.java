@@ -16,6 +16,14 @@ public record LaserProjectionToClient(int[] ids, double[] wallDistances)
 		implements SerialPacketBase<LaserProjectionToClient> {
 	public static void send(LivingEntity host, List<? extends SimplifiedProjectile> projectiles) {
 		if (!(host.level() instanceof ServerLevel level)) return;
+		boolean dirty = false;
+		for (var projectile : projectiles) {
+			if (projectile instanceof RuntimeDanmakuLaserEntity laser && laser.isProjectionDirty()) {
+				dirty = true;
+				break;
+			}
+		}
+		if (!dirty) return;
 		var viewers = level.getChunkSource().chunkMap.getPlayers(new ChunkPos(host.blockPosition()), false);
 		// Keep dirty projection state until a tracking client can receive it.
 		if (viewers.isEmpty()) return;

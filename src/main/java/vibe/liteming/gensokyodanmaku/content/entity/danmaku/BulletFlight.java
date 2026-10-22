@@ -39,8 +39,10 @@ final class BulletFlight {
 	void collect(RuntimeDanmakuBulletEntity projectile, ProjectileMovement movement) {
 		clearCollisionReferences();
 		Vec3 start = projectile.position();
-		Vec3 incoming = projectile.getDeltaMovement();
-		Vec3 end = start.add(movement.vec());
+		// YH's incomingMovementOr uses the current planned vector, before wall
+		// clipping. The previous delta can point elsewhere for curved movers.
+		Vec3 incoming = movement.vec();
+		Vec3 end = start.add(incoming);
 		Vec3 clipped = end;
 		BlockHitResult block = null;
 		EntityHitResult nearest = null;

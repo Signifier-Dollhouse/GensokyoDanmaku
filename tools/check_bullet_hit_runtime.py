@@ -201,11 +201,16 @@ public class CheckBulletHitRuntime {
    ProjectileMovement move(MoverInfo info){evaluations[0]++;return ProjectileMovement.of(new Vec3(0,1,0));}};
   var actual=new Entity();actual.pos=new Vec3(0,.5,0);var stale=new Entity();stale.pos=new Vec3(.5,0,0);
   ((ServerLevel)curved.level).entities.addAll(List.of(stale,actual));int before=RuntimeDanmakuSupport.hits;
-  DanmakuEntityHelper.get(curved).onHitEntity=new Hook(c->{check(c.hitEntity()==actual,"collision used previous velocity");near(curved.position().y,1,"callback ran before apply");});
+  DanmakuEntityHelper.get(curved).onHitEntity=new Hook(c->{check(c.hitEntity()==actual,"collision used previous velocity");near(curved.position().y,1,"callback ran before apply");
+   near(c.incomingVelocity().x,0,"curve callback retained previous heading");near(c.incomingVelocity().y,1,"curve callback lost planned velocity");});
   step(curved);check(evaluations[0]==1&&RuntimeDanmakuSupport.hits==before+1,"curve evaluated twice or missed contact");
+  near(RuntimeDanmakuSupport.trailVelocity.x,0,"curve trail retained previous heading");near(RuntimeDanmakuSupport.trailVelocity.y,1,"curve trail lost planned velocity");
   near(curved.level.rayEnd.y,1,"block ray used previous velocity");near(curved.position().x,0,"wrong applied curve");
   near(RuntimeDanmakuSupport.trailStart.y,0,"trail lost pre-move origin");near(RuntimeDanmakuSupport.trailEnd.y,1,"trail lost planned endpoint");
-  near(RuntimeDanmakuSupport.trailVelocity.x,1,"trail lost incoming velocity");
+  var accelerated=bullet();accelerated.level.block=wall();accelerated.mover=new DanmakuMover(){
+   ProjectileMovement move(MoverInfo info){return ProjectileMovement.of(new Vec3(2,0,0));}};
+  DanmakuEntityHelper.get(accelerated).onHitBlock=new Hook(c->{near(c.incomingVelocity().x,2,"wall callback used previous or clipped speed");near(c.movementEnd().x,2,"wall callback lost untrimmed endpoint");});
+  step(accelerated);near(accelerated.position().x,2,"continue failed to preserve planned endpoint");near(accelerated.getDeltaMovement().x,2,"continue restored previous speed");
   var blocked=bullet();blocked.level.block=wall();var front=new Entity();front.pos=new Vec3(.25,0,0);
   ((ServerLevel)blocked.level).entities.add(front);DanmakuEntityHelper.get(blocked).hitBehaviorBlock=HitBehavior.DISCARD;
   before=RuntimeDanmakuSupport.hits;int trails=RuntimeDanmakuSupport.trails;step(blocked);

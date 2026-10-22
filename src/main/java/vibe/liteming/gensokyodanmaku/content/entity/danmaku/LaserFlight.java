@@ -37,8 +37,9 @@ final class LaserFlight {
 	void collect(RuntimeDanmakuLaserEntity laser, ProjectileMovement movement) {
 		clearCollisionReferences();
 		start = laser.position();
-		incoming = laser.getDeltaMovement();
-		end = start.add(movement.vec());
+		// Match YH incomingMovementOr: callbacks use this tick's planned step.
+		incoming = movement.vec();
+		end = start.add(incoming);
 		Vec3 src = end.add(0, laser.getBbHeight() / 2.0, 0);
 		Vec3 direction = Vec3.directionFromRotation((float) Math.toDegrees(movement.rot().x),
 				(float) Math.toDegrees(movement.rot().y));

@@ -113,10 +113,10 @@ public record SpawnShooterAction(
     }
 
     public String ysmModel() { return ysm.model(); }
-    public String ysmTexture() { return ""; }
+    public String ysmTexture() { return ysm.texture(); }
     public String ysmAnimation() { return ysm.hint(); }
-    public int ysmDuration() { return 0; }
-    public String ysmClearTarget() { return ""; }
+    public int ysmDuration() { return ysm.duration(); }
+    public String ysmClearTarget() { return ysm.clearTarget(); }
 
     public SpawnShooterAction withTargetable(boolean v) {
         return all(health, damage, lifetime, circle, origin, count, speed, angleOffset, spread, elevation,

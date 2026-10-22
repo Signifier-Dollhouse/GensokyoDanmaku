@@ -42,10 +42,11 @@ def main():
     java = r'''
 import java.util.*;
 class Level {boolean isClientSide(){return false;}}
+class ServerLevel extends Level {}
 class Entity {final UUID id=UUID.randomUUID();UUID getUUID(){return id;}int getId(){return id.hashCode();}}
 class LivingEntity extends Entity implements LivingEntityLootInvoker {
  float hp=20,maximum=20,absorption,lastHurt;int loot;boolean beaten,acceptBeaten=true;
- Player lastPlayer;final Level level=new Level();
+ Player lastPlayer;final Level level=new ServerLevel();
  Level level(){return level;}float getHealth(){return hp;}float getMaxHealth(){return maximum;}
  void setHealth(float hp){this.hp=hp;}void setLastHurtByPlayer(Player p){lastPlayer=p;}
  float getAbsorptionAmount(){return absorption;}boolean hasEffect(Object effect){return beaten;}
@@ -53,9 +54,10 @@ class LivingEntity extends Entity implements LivingEntityLootInvoker {
  String getDisplayName(){return "caster";}
  DamageSources damageSources(){return new DamageSources();}
  void hurt(DamageSource s,float damage){lastHurt=damage;}
- public void gensokyoDanmaku$dropAllDeathLoot(DamageSource source){loot++;}
+ public void gensokyoDanmaku$dropAllDeathLoot(ServerLevel level,DamageSource source){
+  if(level!=this.level)throw new AssertionError("loot received a different world");loot++;}
 }
-interface LivingEntityLootInvoker {void gensokyoDanmaku$dropAllDeathLoot(DamageSource source);}
+interface LivingEntityLootInvoker {void gensokyoDanmaku$dropAllDeathLoot(ServerLevel level,DamageSource source);}
 class Mob extends LivingEntity {}
 class Player extends LivingEntity {final GrazeCapability cap=new GrazeCapability();}
 class ServerPlayer extends Player {}

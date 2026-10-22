@@ -16,6 +16,7 @@ import vibe.liteming.gensokyodanmaku.init.registrate.YHSounds;
 import vibe.liteming.gensokyodanmaku.mixin.LivingEntityLootInvoker;
 import dev.xkmc.l2serial.network.SerialPacketBase;
 import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -74,7 +75,7 @@ public final class GrazeHelper {
 	/** Terminal spell-health settlement, adapted from YH's native Youkai path. */
 	public static boolean tryDanmakuDefeat(Player player, LivingEntity entity,
 			DamageSource source) {
-		if (entity instanceof Player || entity.level().isClientSide()) return false;
+		if (entity instanceof Player || !(entity.level() instanceof ServerLevel level)) return false;
 		var cap = GrazeCapability.HOLDER.get(player);
 		boolean danmakuVictory = cap.isInSession(entity.getUUID());
 		if (player instanceof ServerPlayer serverPlayer) {
@@ -90,7 +91,7 @@ public final class GrazeHelper {
 			entity.setHealth(entity.getMaxHealth());
 			entity.setLastHurtByPlayer(player);
 			((LivingEntityLootInvoker) entity)
-					.gensokyoDanmaku$dropAllDeathLoot(source);
+					.gensokyoDanmaku$dropAllDeathLoot(level, source);
 		}
 		cap.stopSession(entity.getUUID(), StgCombatEvent.SessionEndReason.VICTORY);
 		return defeated;

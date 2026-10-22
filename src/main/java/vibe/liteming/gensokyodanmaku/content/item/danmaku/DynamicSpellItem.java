@@ -752,7 +752,7 @@ public class DynamicSpellItem extends Item implements IGlowingTarget, ISpellItem
 		} else {
 			String id = stack.has(DataComponents.CUSTOM_DATA) ? getTag(stack).getString(TAG_SPELL_ID) : "";
 			if (!id.isEmpty()) {
-				list.add(Component.literal("Unknown spell: " + id).withStyle(ChatFormatting.RED));
+				list.add(Component.translatable("gensokyo_danmaku.spell.unknown", id).withStyle(ChatFormatting.RED));
 			}
 		}
 	}

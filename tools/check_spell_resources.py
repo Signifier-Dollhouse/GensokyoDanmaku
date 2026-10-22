@@ -63,6 +63,9 @@ def main():
     tags = load(base / 'gensokyo_danmaku/tags/item/preset_spell.json')['values']
     en = load(resources / 'assets/gensokyo_danmaku/lang/en_us.json')
     zh = load(resources / 'assets/gensokyo_danmaku/lang/zh_cn.json')
+    for item in registered:
+        key = 'item.gensokyo_danmaku.' + item
+        assert en.get(key) and zh.get(key), ('missing registered GD item translation', key)
     for name in expected:
         card = 'spell_' + name
         predicate = collection['criteria'][name]['conditions']['items'][0]
@@ -71,7 +74,7 @@ def main():
         model = load(resources / 'assets/gensokyo_danmaku/models/item' / (card + '.json'))
         namespace, texture = model['textures']['layer0'].split(':')
         assert (resources / 'assets' / namespace / 'textures' / (texture + '.png')).exists()
-        assert en['item.youkaishomecoming.' + card] and zh['item.youkaishomecoming.' + card]
+        assert en['item.gensokyo_danmaku.' + card] and zh['item.gensokyo_danmaku.' + card]
         source = (java / 'content/spell/player' / (presets[card] + '.java')).read_text('utf-8')
         assert 'extends PlayerItemSpell' in source, card
     recipes = list(base.glob("*/recipe/*.json"))

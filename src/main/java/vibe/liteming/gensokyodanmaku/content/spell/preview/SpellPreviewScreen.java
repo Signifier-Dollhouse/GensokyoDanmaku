@@ -1333,7 +1333,7 @@ public class SpellPreviewScreen extends Screen {
 						saveConfirmedSnapshot(snap);
 						if (minecraft != null && minecraft.player != null) {
 							minecraft.player.displayClientMessage(
-									Component.translatable("youkaishomecoming.spell.snapshot_confirm.saved"), false);
+									Component.translatable("gensokyo_danmaku.spell.snapshot_confirm.saved"), false);
 						}
 					}));
 		} else {

@@ -137,9 +137,10 @@ tasks.register('organizeLang', JavaExec) {
         def strings = new groovy.json.JsonSlurper().parse(generated)
         def aliases = [:]
         strings.each { key, value ->
-            if (key.startsWith('youkaishomecoming.')) {
-                aliases['gensokyo_danmaku.' + key.substring('youkaishomecoming.'.length())] = value
-            }
+            // Registry translations put the namespace after item/entity/effect,
+            // while runtime messages put it first. Retain both old and GD keys.
+            def migratedKey = key.replaceFirst(/(^|\.)youkaishomecoming\./, '$1gensokyo_danmaku.')
+            if (migratedKey != key) aliases[migratedKey] = value
         }
         aliases.each { key, value -> if (!strings.containsKey(key)) strings[key] = value }
         file('src/main/resources/assets/gensokyo_danmaku/lang/zh_cn.json').setText(

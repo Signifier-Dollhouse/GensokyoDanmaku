@@ -19,8 +19,10 @@ def main():
         "public static LivingEntity getTarget(", "public static LivingEntity resolveSpellTarget(",
         "public static boolean isValidPlayerSpellTarget(", "public static void addSession(",
         "public static void enterPvpSpellDuel(", "public static PlayerDanmakuPolicy.TargetDisposition classifyPlayerSpellTarget(",
-        "public static boolean isUntargetedPlayerSpellTarget("))
+        "public static boolean isUntargetedPlayerSpellTarget(",
+        "public static boolean canReceiveDanmaku("))
     functions = functions.replace("@Nullable ", "").replace("dev.xkmc.l2library.content.raytrace.", "")
+    functions = functions.replace("vibe.liteming.gensokyodanmaku.init.registrate.YHEffects", "YHEffects")
     for name in ("SpellItem", "DynamicSpellItem"):
         source = (ROOT / f"content/item/danmaku/{name}.java").read_text(encoding="utf-8")
         assert "GrazeHelper.resolveSpellTarget(player)" in source
@@ -33,10 +35,13 @@ import java.util.*;
 class Level {boolean client;final List<Player> players=new ArrayList<>();List<Player> players(){return players;}boolean isClientSide(){return client;}}
 class Entity {}
 class BaseProjectile extends Entity {Entity owner;Entity getOwner(){return owner;}public boolean canHitEntity(Entity target){return true;}}
-class LivingEntity extends Entity {final UUID id=UUID.randomUUID();final Level world;boolean alive=true;Object team;
+class LivingEntity extends Entity {final UUID id=UUID.randomUUID();final Level world;boolean alive=true,beaten;Object team;
  LivingEntity(Level world){this.world=world;}boolean isAlive(){return alive;}Level level(){return world;}
- UUID getUUID(){return id;}boolean isAlliedTo(LivingEntity other){return team!=null&&team==other.team;}}
-class Player extends LivingEntity {boolean card=true,eligible=true;Player(Level world){super(world);world.players.add(this);}Object getTeam(){return team;}}
+ UUID getUUID(){return id;}boolean isAlliedTo(LivingEntity other){return team!=null&&team==other.team;}
+ boolean hasEffect(Object effect){return beaten;}}
+class Player extends LivingEntity {boolean card=true,creative,spectator;Player(Level world){super(world);world.players.add(this);}Object getTeam(){return team;}
+ boolean isCreative(){return creative;}boolean isSpectator(){return spectator;}}
+class YHEffects {static final Effect BEATEN=new Effect();static class Effect{Object holder(){return this;}}}
 class Mob extends LivingEntity {LivingEntity target;Mob(Level world){super(world);}LivingEntity getTarget(){return target;}}
 interface NeutralMob {}interface Enemy {}interface IYoukaiEntity {default boolean isTarget(Player p){return false;}}interface SpellRuntimeHost {}interface DanmakuHostProxy {}
 class Zombie extends Mob implements Enemy {Zombie(Level world){super(world);}}
@@ -58,7 +63,7 @@ class GrazeCapability {
 }
 POLICY
 class GrazeHelper {
- static boolean manual;static boolean canReceiveDanmaku(Player p){return p.eligible;}
+ static boolean manual;
  static boolean isManualCombatMode(){return manual;}static boolean hasSpellCard(Player p){return p.card;}
  FUNCTIONS
 }
@@ -106,8 +111,15 @@ public class CheckSpellTargetResolution {
   check(cap(p).forced&&!cap(opponent).forced&&cap(opponent).opponents.isEmpty(),"manual duel forced unarmed opponent into combat");
   reset();GrazeHelper.manual=true;p.card=false;RayTraceUtil.selected=opponent;GrazeHelper.resolveSpellTarget(p);
   check(!cap(p).forced&&cap(p).opponents.isEmpty(),"unarmed manual attacker entered combat");p.card=true;
-  reset();opponent.eligible=false;GrazeHelper.enterPvpSpellDuel(p,opponent);
-  check(cap(p).opponents.isEmpty(),"creative/spectator/beaten opponent entered duel");opponent.eligible=true;
+  for(boolean manual:List.of(false,true))for(boolean attackerImmune:List.of(false,true))for(int state=0;state<4;state++){
+   reset();GrazeHelper.manual=manual;var immune=attackerImmune?p:opponent;
+   immune.creative=state==0;immune.spectator=state==1;immune.beaten=state==2;immune.alive=state!=3;
+   RayTraceUtil.selected=opponent;GrazeHelper.resolveSpellTarget(p);
+   check(!cap(p).isInDanmakuCombat()&&!cap(opponent).isInDanmakuCombat(),"immune participant entered PvP from card targeting");
+   GrazeHelper.enterPvpSpellDuel(p,opponent);
+   check(!cap(p).forced&&!cap(opponent).forced&&cap(p).syncs==0&&cap(opponent).syncs==0,"rejected PvP mutated forced state or synchronized combat");
+   immune.creative=immune.spectator=immune.beaten=false;immune.alive=true;
+  }
   reset();world.client=true;RayTraceUtil.selected=opponent;GrazeHelper.resolveSpellTarget(p);
   check(cap(p).opponents.isEmpty()&&cap(opponent).opponents.isEmpty(),"client mutated authoritative sessions");world.client=false;
   System.out.println("PASS: ray target categories, opponent fallback, shooter/ally/proxy/world guards, GD host sessions, manual/automatic reciprocal PvP, sync, client immunity");

@@ -4,6 +4,7 @@ import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
 import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.init.registrate.YHEffects;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffect;
@@ -16,10 +17,14 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
+import java.util.Set;
 
 /** Server-owned defeat restrictions with client pose projection and reversible AI state. */
 @EventBusSubscriber(modid = GensokyoDanmaku.MODID)
@@ -29,6 +34,9 @@ public final class BeatenEffect extends MobEffect {
 	private static final String ACTIVE = "gensokyo_danmaku:beaten_active";
 	private static final String NO_AI = "gensokyo_danmaku:beaten_previous_no_ai";
 	private static final String NO_GRAVITY = "gensokyo_danmaku:beaten_previous_no_gravity";
+	private static final Set<ResourceLocation> NO_BEATEN_FAIRIES = Set.of(
+			ResourceLocation.fromNamespaceAndPath("gensokyolegacy", "plain_fairy"),
+			ResourceLocation.fromNamespaceAndPath("touhou_little_maid", "fairy"));
 
 	public BeatenEffect() {
 		super(MobEffectCategory.HARMFUL, 0x555555);
@@ -40,6 +48,15 @@ public final class BeatenEffect extends MobEffect {
 	public static boolean shouldForcePlayerCrawl(Player player) {
 		MobEffectInstance effect = player.getEffect(YHEffects.BEATEN.holder());
 		return effect != null && (effect.isInfiniteDuration() || effect.getDuration() >= PLAYER_WALK_GRACE_TICKS);
+	}
+
+	/** Match legacy small-fairy defeat admission without depending on either optional mod. */
+	@SubscribeEvent(priority = EventPriority.LOWEST)
+	public static void denyFairyBeaten(MobEffectEvent.Applicable event) {
+		if (event.getEffectInstance().getEffect().equals(YHEffects.BEATEN.holder())
+				&& NO_BEATEN_FAIRIES.contains(BuiltInRegistries.ENTITY_TYPE.getKey(event.getEntity().getType()))) {
+			event.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
+		}
 	}
 
 	@Override

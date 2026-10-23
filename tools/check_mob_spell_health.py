@@ -39,6 +39,9 @@ def main():
     damage = method(events, 'public static void dispatchSpellDamage(')
     context = (BASE / 'content/spell/runtime/SpellContext.java').read_text('utf-8')
     ratio = method(context, 'public static float healthRatioOf(LivingEntity entity)')
+    beaten = (BASE / 'content/effect/BeatenEffect.java').read_text('utf-8')
+    fairy_rules = re.search(r'private static final Set<ResourceLocation> NO_BEATEN_FAIRIES[\s\S]*?;', beaten).group()
+    fairy_rules += '\n' + method(beaten, 'public static void denyFairyBeaten(')
     java = r'''
 import java.util.*;
 class Level {boolean isClientSide(){return false;}}
@@ -46,11 +49,17 @@ class ServerLevel extends Level {}
 class Entity {final UUID id=UUID.randomUUID();UUID getUUID(){return id;}int getId(){return id.hashCode();}}
 class LivingEntity extends Entity implements LivingEntityLootInvoker {
  float hp=20,maximum=20,absorption,lastHurt;int loot;boolean beaten,acceptBeaten=true;
- Player lastPlayer;final Level level=new ServerLevel();
+ String type="test:mob";Player lastPlayer;final Level level=new ServerLevel();
+ String getType(){return type;}
  Level level(){return level;}float getHealth(){return hp;}float getMaxHealth(){return maximum;}
  void setHealth(float hp){this.hp=hp;}void setLastHurtByPlayer(Player p){lastPlayer=p;}
  float getAbsorptionAmount(){return absorption;}boolean hasEffect(Object effect){return beaten;}
- boolean addEffect(MobEffectInstance effect){if(!acceptBeaten)return false;beaten=true;maximum=10;return true;}
+ boolean addEffect(MobEffectInstance effect){
+  var event=new MobEffectEvent.Applicable(this,effect);BeatenEffect.denyFairyBeaten(event);
+  if(event.result==MobEffectEvent.Applicable.Result.DO_NOT_APPLY)return false;
+  if(effect.effect()!=YHEffects.BEATEN.holder())return true;
+  if(!acceptBeaten)return false;beaten=true;maximum=10;return true;
+ }
  String getDisplayName(){return "caster";}
  DamageSources damageSources(){return new DamageSources();}
  void hurt(DamageSource s,float damage){lastHurt=damage;}
@@ -66,7 +75,23 @@ record DamageSource(Entity entity){Entity getEntity(){return entity;}}
 class DamageSources {
  DamageSource playerAttack(Player p){return new DamageSource(p);}DamageSource generic(){return new DamageSource(null);}
 }
-record MobEffectInstance(Object effect,int duration,int amplifier){}
+record MobEffectInstance(Object effect,int duration,int amplifier){Object getEffect(){return effect;}}
+record ResourceLocation(String namespace,String path){
+ static ResourceLocation fromNamespaceAndPath(String namespace,String path){return new ResourceLocation(namespace,path);}
+}
+class BuiltInRegistries {
+ static final Registry ENTITY_TYPE=new Registry();static class Registry{
+  ResourceLocation getKey(String id){var parts=id.split(":");return new ResourceLocation(parts[0],parts[1]);}
+ }
+}
+class MobEffectEvent {static class Applicable {
+ enum Result{DEFAULT,APPLY,DO_NOT_APPLY}Result result=Result.DEFAULT;
+ final LivingEntity entity;final MobEffectInstance effect;
+ Applicable(LivingEntity entity,MobEffectInstance effect){this.entity=entity;this.effect=effect;}
+ LivingEntity getEntity(){return entity;}MobEffectInstance getEffectInstance(){return effect;}
+ void setResult(Result result){this.result=result;}
+}}
+class BeatenEffect {FAIRY_RULES}
 class YHEffects {static final Effect BEATEN=new Effect();static class Effect{Object holder(){return this;}}}
 class YHModConfig {static final YHModConfig COMMON=new YHModConfig();final Value beatenDurationTicks=new Value();static class Value{int get(){return 1500;}}}
 class YsmSpellHints {static void clearRuntime(Object runtime){}}
@@ -160,6 +185,30 @@ public class Check {
   check(!d.active && d.runtime==null && d.danmakuHolder.cleanups==1,"terminal spell kept emitting");
   check(host.loot==1 && host.lastPlayer==attacker && attacker.cap.ends==1,"victory loot/session ownership lost");
   check(attacker.cap.events.equals(List.of("victory:true","end:VICTORY")),"victory posted after session removal");
+  for(String type:List.of("gensokyolegacy:plain_fairy","touhou_little_maid:fairy")){
+   var fairy=new Mob();fairy.type=type;
+   var effect=new MobEffectInstance(YHEffects.BEATEN.holder(),100,0);
+   var applied=new MobEffectEvent.Applicable(fairy,effect);applied.result=MobEffectEvent.Applicable.Result.APPLY;
+   BeatenEffect.denyFairyBeaten(applied);
+   check(applied.result==MobEffectEvent.Applicable.Result.DO_NOT_APPLY,"fairy forced-apply bypassed immunity: "+type);
+   check(fairy.addEffect(new MobEffectInstance(new Object(),100,0)),"fairy immunity blocked unrelated effects: "+type);
+   fairy.beaten=true;BeatenEffect.denyFairyBeaten(new MobEffectEvent.Applicable(fairy,effect));
+   check(fairy.beaten,"applicability handler cleared saved beaten state: "+type);fairy.beaten=false;
+   var fairyDriver=driver(fairy);attacker.cap.session=true;
+   check(hit(fairyDriver,source,100)==20&&!fairy.beaten&&!fairyDriver.active&&fairy.loot==0,
+     "fairy terminal spell did not fall back to ordinary death: "+type);
+   check(!attacker.cap.session,"fairy death left a combat session: "+type);
+   var timeoutFairy=new Mob();timeoutFairy.type=type;var fairyTimeout=driver(timeoutFairy);
+   fairyTimeout.target=attacker;attacker.cap.session=true;
+   fairyTimeout.settleSpellHealthTimeout();
+   check(timeoutFairy.lastHurt==Float.MAX_VALUE&&!timeoutFairy.beaten&&!fairyTimeout.active,
+     "fairy timeout entered beaten or failed to settle: "+type);
+   check(!attacker.cap.session,"fairy timeout left a combat session: "+type);
+  }
+  for(String type:List.of("touhou_little_maid:maid","gensokyolegacy:cirno","minecraft:cow")){
+   var unaffected=new Mob();unaffected.type=type;
+   check(unaffected.addEffect(new MobEffectInstance(YHEffects.BEATEN.holder(),100,0)),"fairy exclusion spread to "+type);
+  }
   var outside=driver(new Mob());check(hit(outside,source,100)==20 && !outside.host.beaten,"outside-combat terminal damage was swallowed");
   var immune=driver(new Mob());immune.host.acceptBeaten=false;attacker.cap.session=true;
   check(hit(immune,source,100)==20 && immune.host.loot==0,"beaten immunity prevented terminal death or duplicated loot");
@@ -176,7 +225,7 @@ public class Check {
   check(!clear.hasSpellHealth() && hit(clear,source,3)==3,"clear mode left an invisible shield");
   var switched=driver(new Mob());switched.runtime.onDamage=()->{switched.runtime=null;};
   check(hit(switched,source,5)==5,"on_damage stop left damage routing on stale runtime");
-  System.out.println("PASS: init, damage/absorption, fractional sync, phase break, victory/beaten/loot, timeout, immunity, player isolation, clear and reset");
+  System.out.println("PASS: health/damage, victory/beaten/loot, fairy admission and death/timeout fallback, saved-state preservation, player isolation, clear and reset");
  }
 }
 '''
@@ -184,6 +233,7 @@ public class Check {
     java = java.replace('class GrazeHelper {VICTORY}', 'class GrazeHelper {' + simple(victory) + '}')
     java = java.replace('INIT', simple(init))
     java = java.replace('HEALTH_RATIO', simple(ratio))
+    java = java.replace('FAIRY_RULES', fairy_rules)
     # Allow this harness's main to inspect reset results without reflection.
     java = java.replace('private void resetSpellProgress()', 'void resetSpellProgress()')
     with tempfile.TemporaryDirectory(prefix='gd-mob-spell-health-') as directory:

@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
+import net.neoforged.neoforge.client.NeoForgeRenderTypes;
 import org.joml.Matrix4f;
 
 /**
@@ -111,7 +112,7 @@ public class SpellCardItemRenderer extends BlockEntityWithoutLevelRenderer {
 			poseStack.scale(0.6f, 0.6f, 0.6f);
 		}
 
-		RenderType cardRenderType = RenderType.entityTranslucent(cardTexture);
+		RenderType cardRenderType = NeoForgeRenderTypes.getUnlitTranslucent(cardTexture, false);
 		VertexConsumer frontBuilder = buffer.getBuffer(cardRenderType);
 		Matrix4f mat = poseStack.last().pose();
 
@@ -129,7 +130,7 @@ public class SpellCardItemRenderer extends BlockEntityWithoutLevelRenderer {
 				LightTexture.FULL_BRIGHT, r, g, b, a, -1);
 
 		if (frameTexture != null) {
-			RenderType frameRenderType = RenderType.entityTranslucent(frameTexture);
+			RenderType frameRenderType = NeoForgeRenderTypes.getUnlitTranslucent(frameTexture, false);
 			VertexConsumer frameBuilder = buffer.getBuffer(frameRenderType);
 			float frameOffset = 0.0005f;
 			int frameAlpha = Math.round(255 * alpha);

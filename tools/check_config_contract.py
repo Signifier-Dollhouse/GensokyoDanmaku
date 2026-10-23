@@ -50,6 +50,24 @@ def translation_keys(source):
     return set(re.findall(r'\.translation\("([^"]+)"\)', source))
 
 
+def validate_builder_context(source):
+    # Builder metadata survives statement boundaries and pop(); build() rejects leftovers.
+    code = re.sub(rf'{STRING}|/\*[\s\S]*?\*/|//[^\n]*',
+                  lambda match: match[0] if match[0].startswith('"') else " ", source)
+    for match in re.finditer(rf'\bbuilder\s*\.(?:{STRING}|[^";])*;', code):
+        calls = []
+        depth = 0
+        for token in re.finditer(rf'{STRING}|[()]|\.\s*(\w+)\s*(?=\()', match[0]):
+            if token[0] == "(":
+                depth += 1
+            elif token[0] == ")":
+                depth -= 1
+            elif token[1] and depth == 0:
+                calls.append(token[1])
+        assert calls and (calls[-1].startswith("define") or calls[-1] == "push"
+                          or calls == ["pop"]), f"Unconsumed builder metadata: {match[0].strip()}"
+
+
 def load_json(path):
     def unique_pairs(pairs):
         result = {}
@@ -66,6 +84,7 @@ def main():
     parser.add_argument("--baseline", help="Check retained paths/defaults/ranges against a git revision")
     args = parser.parse_args()
     source = CONFIG.read_text(encoding="utf-8")
+    validate_builder_context(source)
     entries = inventory(source)
     fields = {
         name.strip()

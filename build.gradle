@@ -149,3 +149,22 @@ tasks.register('organizeLang', JavaExec) {
 }
 
 tasks.named('processResources') { mustRunAfter 'organizeLang' }
+
+// Compile only this config smoke test; never trigger the full test source set.
+def compileConfigInitialization = tasks.register('compileConfigInitialization', JavaCompile) {
+    dependsOn tasks.named('compileJava')
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(21) }
+    options.release = 21
+    source files('src/test/java/gen/ConfigSpecInitializationTest.java')
+    classpath = sourceSets.main.output + sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('config-initialization-check')
+}
+
+def checkConfigInitialization = tasks.register('checkConfigInitialization', JavaExec) {
+    dependsOn compileConfigInitialization
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    classpath = files(compileConfigInitialization.flatMap { it.destinationDirectory }) + sourceSets.main.runtimeClasspath
+    mainClass = 'gen.ConfigSpecInitializationTest'
+}
+
+tasks.named('jar') { dependsOn checkConfigInitialization }

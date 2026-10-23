@@ -598,8 +598,8 @@ public class YHModConfig {
 
 			builder.translation("config.youkaishomecoming.common.auto_dodge").push("auto_dodge");
 			{
-				builder.comment("Autonomous dodge shared by preview and players.",
-						"Player movement is local-client authoritative; keep client values aligned on multiplayer.");
+				// Autonomous dodge shared by preview and players.
+				// Player movement is local-client authoritative; keep values aligned on multiplayer.
 				autoDodgeEnabled = builder.comment("Master switch for player auto-dodge buff logic")
 						.translation("config.youkaishomecoming.common.auto_dodge.enabled")
 						.define("enabled", true);
@@ -621,8 +621,6 @@ public class YHModConfig {
 				previewPilotArenaHalf = builder.comment("Preview pilot arena half-size in blocks")
 						.translation("config.youkaishomecoming.common.auto_dodge.previewArenaHalfSize")
 						.defineInRange("previewArenaHalfSize", 12.0, 2.0, 64.0);
-
-				builder.comment("Server-side autonomous dodge for live YoukaiEntity instances.");
 			}
 			builder.pop();
 		}

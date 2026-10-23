@@ -28,6 +28,7 @@ public final class BeatenEffect extends MobEffect {
 	public static final int PLAYER_WALK_GRACE_TICKS = 600;
 	private static final String ACTIVE = "gensokyo_danmaku:beaten_active";
 	private static final String NO_AI = "gensokyo_danmaku:beaten_previous_no_ai";
+	private static final String NO_GRAVITY = "gensokyo_danmaku:beaten_previous_no_gravity";
 
 	public BeatenEffect() {
 		super(MobEffectCategory.HARMFUL, 0x555555);
@@ -71,12 +72,17 @@ public final class BeatenEffect extends MobEffect {
 				player.setHealth(Math.min(player.getHealth(), player.getMaxHealth() / 2));
 			}
 		} else if (entity instanceof Mob mob && !entity.level().isClientSide()) {
-			if (!state.getBoolean(ACTIVE)) state.putBoolean(NO_AI, mob.isNoAi());
+			if (!state.getBoolean(ACTIVE)) {
+				state.putBoolean(NO_AI, mob.isNoAi());
+				state.putBoolean(NO_GRAVITY, mob.isNoGravity());
+			}
 			state.putBoolean(ACTIVE, true);
+			BeatenMobState.begin(mob);
 			mob.getNavigation().stop();
 			mob.setAggressive(false);
 			mob.setTarget(null);
 			mob.setNoAi(true);
+			mob.setNoGravity(false);
 			mob.setPose(Pose.STANDING);
 			// Keep gravity and vertical velocity: defeat must not suspend a mob in midair.
 			mob.setDeltaMovement(0, mob.getDeltaMovement().y, 0);
@@ -87,6 +93,10 @@ public final class BeatenEffect extends MobEffect {
 		if (entity.hasEffect(YHEffects.BEATEN.holder())) {
 			// Effects tick on the server; tracked players also need the same client pose.
 			if (entity.level().isClientSide()) applyRestrictions(entity);
+			else if (entity instanceof Mob mob) {
+				applyRestrictions(mob);
+				BeatenMobState.tick(mob);
+			}
 			return;
 		}
 		var state = entity.getPersistentData();
@@ -97,8 +107,11 @@ public final class BeatenEffect extends MobEffect {
 			player.setForcedPose(null);
 			if (!player.level().isClientSide()) GrazeCapability.HOLDER.get(player).setWeak(0);
 		} else if (entity instanceof Mob mob && !entity.level().isClientSide()) {
+			BeatenMobState.clear(mob);
 			mob.setNoAi(state.getBoolean(NO_AI));
+			mob.setNoGravity(state.getBoolean(NO_GRAVITY));
 			state.remove(NO_AI);
+			state.remove(NO_GRAVITY);
 		}
 	}
 

@@ -44,6 +44,7 @@ public class GeneralEventHandlers {
 		}
 		var driver = MobSpellManager.getDriver(event.getEntity());
 		if (driver != null && driver.getSpellRuntime() != null) {
+			if (event.getNewDamage() > 0) driver.onAttacked(event.getSource());
 			driver.getSpellRuntime().hurt(driver, event.getSource(), event.getOriginalDamage());
 			if (driver.hasSpellHealth()) {
 				float incoming = event.getNewDamage();
@@ -91,6 +92,7 @@ public class GeneralEventHandlers {
 			EntitySpellCircleManager.syncToPlayer(event.getTarget(), player);
 			if (event.getTarget() instanceof EntitySpellProxyEntity proxy) proxy.syncSpellStateToPlayer(player);
 			if (event.getTarget() instanceof LivingEntity living) {
+				vibe.liteming.gensokyodanmaku.content.effect.BeatenMobState.syncToPlayer(living, player);
 				var driver = MobSpellManager.getDriver(living);
 				if (driver != null) driver.syncSpellStateToPlayer(player);
 			}

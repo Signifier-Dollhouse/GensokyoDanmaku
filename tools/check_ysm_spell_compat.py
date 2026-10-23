@@ -35,11 +35,16 @@ class PoseStack {}interface MultiBufferSource {}class EntityRenderer<T> {}
 class ShooterRenderer<T> extends EntityRenderer<T> {}
 class Entity {}
 class LivingEntity extends Entity {
- boolean beaten,ground=true,gravity;Vec motion=new Vec();float getXRot(){return 20;}
+ boolean beaten,ground=true,gravity;int phase;Vec motion=new Vec();float getXRot(){return 20;}
  boolean hasEffect(Object effect){return beaten;}boolean isNoGravity(){return gravity;}
  boolean onGround(){return ground;}Vec getDeltaMovement(){return motion;}
 }
 class Vec {double speed;double horizontalDistanceSqr(){return speed;}}
+class Player extends LivingEntity {}
+class BeatenMobState {
+ static final int NONE=0,DEFEAT=1,FALLING=2,PRONE=3;
+ static int phase(LivingEntity entity){return entity.phase;}
+}
 class CompoundTag {Map<String,String> data=new HashMap<>();String getString(String k){return data.getOrDefault(k,"");}}
 class YHEffects {static final Effect BEATEN=new Effect();static class Effect {Object holder(){return this;}}}
 class YHModConfig {static final Config COMMON=new Config();static class Config {Value modelPresentationWalkSpeed=new Value();}static class Value {double get(){return .05;}}}
@@ -99,8 +104,15 @@ public class CheckYsmSpellCompat {
   check(!YSMClientCompat.isDelegatingRender(),"depth leaked after exception");ModelAPI.fail=false;
   host.model="";host.texture="";check(YSMClientCompat.delegateRender(host,0,0,pose,buffer,15),"bound model rejected");
   check(ModelAPI.model.equals("bound/main")&&ModelAPI.texture.equals("bound"),"binding fallback lost");
-  host.beaten=true;var projected=(Presentation)PresentationAPI.provider.apply(host,"pack/main");
-  check(projected.lockAnimation()&&projected.hint().startsWith("special=beaten_prone"),"beaten projection missing");
+  host.beaten=true;YsmSpellHintClient.hint="";
+  check(YSMClientCompat.animationHint(host).isEmpty(),"client inferred prone before server phase arrived");
+  for(int phase=1;phase<=3;phase++){
+   host.phase=phase;var projected=(Presentation)PresentationAPI.provider.apply(host,"pack/main");
+   String name=switch(phase){case 1->"beaten_defeat";case 2->"beaten_falling";default->"beaten_prone";};
+   check(projected.lockAnimation()&&projected.hint().startsWith("special="+name),"server phase projection missing: "+phase);
+  }
+  var player=new Player();player.beaten=true;
+  check(YSMClientCompat.animationHint(player).startsWith("special=beaten_prone"),"mob phases changed player hint");
   var state=YsmSpellHintState.create("cast",100,20,1);
   check(state.active(119)&&!state.active(120),"hint expiry boundary");
   check(YsmSpellHintState.create("cast",Long.MAX_VALUE-1,20,1).expiresAt()==Long.MAX_VALUE,"expiry overflow");

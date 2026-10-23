@@ -16,9 +16,11 @@ import vibe.liteming.gensokyodanmaku.content.capability.PvpDanmakuStatusToClient
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import dev.xkmc.danmakuapi.content.entity.ItemBulletEntity;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.Brain;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -43,6 +45,8 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 	private DanmakuDeathMode deathMode = DanmakuDeathMode.CLEAR;
 	@Nullable private EntitySpellProxyEntity drainingProxy;
 	private boolean deathHandled;
+	@Nullable private LivingEntity retaliationTarget;
+	private boolean controllingAi;
 
 	@Override
 	public DanmakuDeathMode getDanmakuDeathMode() { return deathMode; }
@@ -104,6 +108,8 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 		if (!active && danmakuHolder.isEmpty()
 				&& (runtime == null || !runtime.hasPendingHoldActions())) return false;
 		if (host.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder())) {
+			controllingAi = false;
+			retaliationTarget = null;
 			if (!active) {
 				stop();
 				return false;
@@ -164,6 +170,8 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 
 	/** Stop emission while optionally allowing already emitted projectiles to finish. */
 	public void stop(boolean eraseProjectiles) {
+		controllingAi = false;
+		retaliationTarget = null;
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(runtime);
 		clearTemporarySpellCircle();
 		active = false;
@@ -298,8 +306,48 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 		if (hasDrainingDanmaku()) return drainingProxy.targetEntity();
 		if (!(host instanceof Mob mob)) return null;
 		LivingEntity target = mob.getTarget();
-		return target != null && target.isAlive() && !target.isRemoved() && target.level() == host.level()
-				? target : null;
+		return validCombatTarget(retaliationTarget) ? retaliationTarget
+				: validCombatTarget(target) ? target : null;
+	}
+
+	private boolean validCombatTarget(@Nullable LivingEntity target) {
+		return target != null && target != host && target.isAlive() && !target.isRemoved()
+				&& target.level() == host.level() && !host.isAlliedTo(target)
+				&& host.distanceToSqr(target) <= GrazeHelper.SPELL_TARGET_RANGE * GrazeHelper.SPELL_TARGET_RANGE
+				&& (!(target instanceof Player player) || GrazeHelper.canReceiveDanmaku(player));
+	}
+
+	/** A passive host need not have a native retaliation goal or an ATTACK_TARGET memory. */
+	public void onAttacked(DamageSource source) {
+		if (active && host instanceof Mob && source.getEntity() instanceof LivingEntity attacker
+				&& validCombatTarget(attacker)) retaliationTarget = attacker;
+	}
+
+	public boolean isControllingAi() {
+		return controllingAi;
+	}
+
+	/** Temporarily owns server AI; custom travel/hover physics remain on the original entity. */
+	@SuppressWarnings("unchecked")
+	public boolean tickControlledAi() {
+		LivingEntity target = targetEntity();
+		if (!(host instanceof Mob mob) || !active || runtime == null || runtime.isFinished()
+				|| !host.isAlive() || target == null
+				|| host.hasEffect(vibe.liteming.gensokyodanmaku.init.registrate.YHEffects.BEATEN.holder())) {
+			controllingAi = false;
+			return false;
+		}
+		if (!controllingAi) {
+			retaliationTarget = target;
+			((Brain<Mob>) mob.getBrain()).stopAll((ServerLevel) host.level(), mob);
+			mob.getNavigation().stop();
+			controllingAi = true;
+		}
+		mob.setSpeed(0);
+		mob.xxa = mob.yya = mob.zza = 0;
+		mob.getLookControl().setLookAt(target, 30.0F, 30.0F);
+		mob.getLookControl().tick();
+		return true;
 	}
 
 	@Override

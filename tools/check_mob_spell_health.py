@@ -83,12 +83,14 @@ class SpellRuntime {
  boolean triggerSpellHealthBreak(MobSpellDriver d,DamageSource s){breaks++;max=0;if(transition)onBreak.run();return transition;}
 }
 class MobSpellDriver {
- final LivingEntity host;SpellRuntime runtime=new SpellRuntime();float spellHealth;boolean active=true;
+ final LivingEntity host;SpellRuntime runtime=new SpellRuntime();float spellHealth;boolean active=true,controllingAi;
+ LivingEntity retaliationTarget;int attacks;
  DanmakuDeathMode deathMode=DanmakuDeathMode.CLEAR;DrainProxy drainingProxy;boolean hasDrainingDanmaku(){return false;}
  int syncs,spellTickCount,circleClears,sessionCloses;LivingEntity target=new ServerPlayer();
  final Holder danmakuHolder=new Holder();
  MobSpellDriver(LivingEntity host){this.host=host;}
  SpellRuntime getSpellRuntime(){return runtime;}LivingEntity targetEntity(){return target;}
+ void onAttacked(DamageSource source){attacks++;}
  void syncSpellState(){syncs++;}void clearTemporarySpellCircle(){circleClears++;}
  void closeCombatSession(){sessionCloses++;}void stop(){stop(true);}
  PvpDanmakuStatusToClient packet(){return spellStatePacket();}
@@ -144,6 +146,7 @@ public class Check {
   check(d.spellHealth==50 && d.packet().spellHealth()==50,"spellcard_init did not initialize authoritative bar");
   check(hit(d,source,12.5f)==0 && d.spellHealth==37.5f && host.hp==20,"spell hit leaked to vanilla HP");
   check(rt.hooks==1 && rt.breaks==0 && d.packet().spellHealth()==38,"damage hook or fractional progress incorrect");
+  check(d.attacks==1,"spell-health absorption prevented passive retaliation");
   check(Math.abs(d.healthRatio()-1.875f)<0.0001f,"health expressions read vanilla HP instead of combat progress");
   check(SpellContext.healthRatioOf(host)==d.healthRatio() && SpellContext.healthRatioOf(new Mob())==1,"context missed driver or changed vanilla fallback");
   host.absorption=6;

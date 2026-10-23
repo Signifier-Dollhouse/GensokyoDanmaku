@@ -9,6 +9,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 import vibe.liteming.gensokyodanmaku.init.registrate.YHEffects;
+import vibe.liteming.gensokyodanmaku.content.effect.BeatenMobState;
 import static vibe.liteming.gensokyodanmaku.compat.ysm.YsmPresentationSignals.Trigger;
 
 /** Samples the spell host's authority without changing combat or physics. */
@@ -20,7 +21,11 @@ public final class YsmPresentationRuntime {
         if (!(target instanceof LivingEntity entity) || entity.level().isClientSide()) return;
         boolean beaten = entity.hasEffect(YHEffects.BEATEN.holder());
         Trigger state;
-        if (beaten) state = Trigger.PRONE;
+        if (beaten) state = switch (BeatenMobState.phase(entity)) {
+            case BeatenMobState.DEFEAT -> Trigger.DEFEAT;
+            case BeatenMobState.FALLING -> Trigger.FALLING;
+            default -> Trigger.PRONE;
+        };
         else if (entity.isPassenger() && entity.getVehicle() != null && entity.getVehicle().isAlive()
                 && entity.getVehicle().shouldRiderSit()) state = Trigger.SIT;
         else if (entity.isSwimming()) state = Trigger.SWIM;

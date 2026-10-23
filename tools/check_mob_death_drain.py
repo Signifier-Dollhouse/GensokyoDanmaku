@@ -75,7 +75,8 @@ class EntitySpellProxyEntity {
 class Driver implements SpellRuntimeHost,DanmakuDeathModeHolder {
  final LivingEntity host=new LivingEntity();final Holder danmakuHolder=new Holder();SpellRuntime runtime=new SpellRuntime();
  DanmakuDeathMode deathMode=DanmakuDeathMode.CLEAR;EntitySpellProxyEntity drainingProxy;
- boolean active=true,deathHandled;float spellHealth;Object activeTargetId;int spellTickCount,closes;
+ boolean active=true,deathHandled,controllingAi;LivingEntity retaliationTarget;
+ float spellHealth;Object activeTargetId;int spellTickCount,closes;
  void stop(){stop(true);}void closeCombatSession(){closes++;}void clearTemporarySpellCircle(){}void syncSpellState(){}
  void resetSpellProgress(){}void updateCombatSession(LivingEntity target){}void applySpellMovement(){}
  LivingEntity targetEntity(){return null;}
@@ -116,6 +117,9 @@ public class Check {
   var beaten=new Driver();beaten.deathMode=DanmakuDeathMode.DRAIN;beaten.runtime.pending=true;beaten.host.alive=false;
   check(beaten.tick(),"beaten setup failed");var beatenProxy=beaten.drainingProxy;beaten.host.beaten=true;
   check(!beaten.tick() && beatenProxy.removed,"recoverable beaten did not clear death drain");
+  var recovering=new Driver();recovering.controllingAi=true;recovering.retaliationTarget=new LivingEntity();recovering.host.beaten=true;
+  check(recovering.tick()&&!recovering.controllingAi&&recovering.retaliationTarget==null,
+    "defeat kept the retaliation target and would restart combat on recovery");
   var failed=new Driver();failed.deathMode=DanmakuDeathMode.DRAIN;failed.danmakuHolder.bullets=2;failed.host.alive=false;
   EntitySpellProxyEntity.fail=true;check(!failed.tick() && failed.danmakuHolder.isEmpty(),"failed proxy spawn leaked projectiles");
   var unloaded=new Driver();unloaded.deathMode=DanmakuDeathMode.DRAIN;unloaded.host.removed=true;unloaded.danmakuHolder.bullets=1;

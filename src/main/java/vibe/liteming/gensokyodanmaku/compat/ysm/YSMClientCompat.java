@@ -6,6 +6,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -13,6 +14,7 @@ import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterRenderer;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.init.registrate.YHEffects;
+import vibe.liteming.gensokyodanmaku.content.effect.BeatenMobState;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
@@ -70,8 +72,15 @@ public final class YSMClientCompat {
         } catch (ReflectiveOperationException | LinkageError ignored) { }
     }
     static String animationHint(LivingEntity entity) {
-        if (entity.hasEffect(YHEffects.BEATEN.holder()))
+        if (entity instanceof Player && entity.hasEffect(YHEffects.BEATEN.holder()))
             return "special=beaten_prone+prone+climbing+climb+sleep sleep";
+        if (entity.hasEffect(YHEffects.BEATEN.holder()))
+            return switch (BeatenMobState.phase(entity)) {
+                case BeatenMobState.DEFEAT -> "special=beaten_defeat+defeat+death+die+attacked";
+                case BeatenMobState.FALLING -> "special=beaten_falling+falling+fall+fly";
+                case BeatenMobState.PRONE -> "special=beaten_prone+prone+climbing+climb+sleep sleep";
+                default -> "";
+            };
         String authored = YsmAnimationHints.normalize(YsmSpellHintClient.animationOverride(entity), key -> key);
         if (!(entity instanceof YsmRenderOverrideTarget)) return authored;
         String movement = entity.isNoGravity() ? "fly" : entity.onGround()

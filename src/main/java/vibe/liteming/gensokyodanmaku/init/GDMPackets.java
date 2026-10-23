@@ -71,6 +71,7 @@ public class GDMPackets {
 		toClient(vibe.liteming.gensokyodanmaku.content.entity.danmaku.BatchEraseDanmakuToClient.class);
 		toClient(vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuMotionToClient.class);
 		toClient(vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHintToClient.class);
+		toClient(vibe.liteming.gensokyodanmaku.content.effect.BeatenStateToClient.class);
 	}
 
 	@SuppressWarnings("unchecked")

@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "client.BeatenLivingRendererMixin",
+    "client.BeatenGeckoRendererMixin",
     "client.ClientDanmakuCacheMixin",
     "client.ClientDanmakuRenderMixin",
     "client.ProjectileTypeAccessor",
@@ -16,6 +17,7 @@
     "defaultRequire": 1
   },
   "mixins": [
+    "MobSpellAiMixin",
     "DanmakuItemTrackingMixin",
     "LaserItemTrackingMixin",
     "TargetPosMoverMixin",

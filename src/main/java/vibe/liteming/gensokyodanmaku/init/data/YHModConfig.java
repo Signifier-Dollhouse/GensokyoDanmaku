@@ -3,7 +3,6 @@ package vibe.liteming.gensokyodanmaku.init.data;
 import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellAnalysisLimits;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellTitleStyle.GradientDirection;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import vibe.liteming.gensokyodanmaku.content.entity.goal.CompanionFlightMath.*;
 import net.neoforged.fml.config.ModConfig;
 import org.apache.commons.lang3.tuple.Pair;
 
@@ -69,12 +68,6 @@ public class YHModConfig {
 		public final ModConfigSpec.DoubleValue previewBlockTargetWidth;
 		public final ModConfigSpec.DoubleValue previewBlockTargetHeight;
 		public final ModConfigSpec.DoubleValue previewBlockTargetDepth;
-
-		// Exposure compat: photo overlay display
-		public final ModConfigSpec.DoubleValue photoOverlayAlpha;
-		public final ModConfigSpec.DoubleValue photoOverlayScale;
-		public final ModConfigSpec.IntValue photoOverlayCorner;
-		public final ModConfigSpec.IntValue photoOverlayDuration;
 
 		Client(ModConfigSpec.Builder builder) {
 			laserRenderAdditive = builder.comment("Whether laser rendering uses additive blending (brighter)")
@@ -279,35 +272,11 @@ public class YHModConfig {
 			}
 			builder.pop();
 
-			builder.translation("config.youkaishomecoming.client.exposure_compat").push("exposure_compat");
-			{
-				photoOverlayAlpha = builder.comment("Opacity of the photo thumbnail overlay (0=invisible, 1=opaque)")
-						.translation("config.youkaishomecoming.client.exposure_compat.photoOverlayAlpha")
-						.defineInRange("photoOverlayAlpha", 0.85, 0, 1);
-				photoOverlayScale = builder.comment("Scale of the photo thumbnail overlay")
-						.translation("config.youkaishomecoming.client.exposure_compat.photoOverlayScale")
-						.defineInRange("photoOverlayScale", 0.25, 0.1, 1.0);
-				photoOverlayCorner = builder.comment("Corner for photo overlay: 0=top-left, 1=top-right, 2=bottom-left, 3=bottom-right")
-						.translation("config.youkaishomecoming.client.exposure_compat.photoOverlayCorner")
-						.defineInRange("photoOverlayCorner", 0, 0, 3);
-				photoOverlayDuration = builder.comment("Duration (ticks) to display the photo overlay")
-						.translation("config.youkaishomecoming.client.exposure_compat.photoOverlayDuration")
-						.defineInRange("photoOverlayDuration", 80, 20, 600);
-			}
-			builder.pop();
 		}
 
 	}
 
 	public static class Common {
-        public final ModConfigSpec.EnumValue<TargetMode> companionTargetMode;
-        public final ModConfigSpec.DoubleValue companionOffsetX, companionOffsetY, companionOffsetZ, companionMaxSpeed;
-        public final ModConfigSpec.IntValue companionUpdateIntervalTicks;
-        public final ModConfigSpec.EnumValue<MovementMode> companionMovementMode;
-		public final ModConfigSpec.EnumValue<FacingMode> companionFacingMode;
-		public final ModConfigSpec.BooleanValue companionAutomaticSlots;
-		public final ModConfigSpec.DoubleValue companionSlotSpacing;
-		public final ModConfigSpec.IntValue companionPlannerSearchNodes, companionPlannerHorizon, companionPlannerReplanTicks;
 		public final ModConfigSpec.BooleanValue spellMarketEnabled;
 		public final ModConfigSpec.ConfigValue<String> spellMarketUrl;
 		public final ModConfigSpec.BooleanValue spellMarketAutoSyncEnabled;
@@ -353,71 +322,11 @@ public class YHModConfig {
 		public final ModConfigSpec.BooleanValue certificationRewardNeverDespawn;
 		public final ModConfigSpec.DoubleValue certificationFixedArenaHalfSize;
 
-		public final ModConfigSpec.IntValue youkaifyingTime;
-		public final ModConfigSpec.DoubleValue youkaifyingChance;
-		public final ModConfigSpec.IntValue youkaifyingConfusionTime;
-		public final ModConfigSpec.IntValue youkaifyingThreshold;
-		public final ModConfigSpec.IntValue youkaifiedDuration;
-		public final ModConfigSpec.IntValue youkaifiedProlongation;
-
-		public final ModConfigSpec.DoubleValue breathingHealingFactor;
-		public final ModConfigSpec.IntValue teaHealingPeriod;
-		public final ModConfigSpec.IntValue udumbaraDuration;
-		public final ModConfigSpec.IntValue udumbaraHealingPeriod;
-		public final ModConfigSpec.IntValue udumbaraFullMoonReduction;
-		public final ModConfigSpec.IntValue higiHealingPeriod;
-		public final ModConfigSpec.DoubleValue fairyHealingFactor;
-
-		public final ModConfigSpec.IntValue frogEatCountForHat;
-		public final ModConfigSpec.IntValue frogEatRaiderVillagerSightRange;
-		public final ModConfigSpec.IntValue frogEatRaiderVillagerNoSightRange;
-		public final ModConfigSpec.BooleanValue koishiAttackEnable;
-		public final ModConfigSpec.IntValue koishiAttackCoolDown;
-		public final ModConfigSpec.DoubleValue koishiAttackChance;
-		public final ModConfigSpec.IntValue koishiAttackDamage;
-		public final ModConfigSpec.IntValue koishiAttackBlockCount;
-
-		public final ModConfigSpec.DoubleValue danmakuMinPHPDamage;
-		public final ModConfigSpec.DoubleValue danmakuPlayerPHPDamage;
-		public final ModConfigSpec.DoubleValue danmakuHealOnHitTarget;
-		public final ModConfigSpec.BooleanValue bossDanmakuDefeatOutsideCombat;
-		public final ModConfigSpec.IntValue playerDanmakuCooldown;
-		public final ModConfigSpec.IntValue playerLaserCooldown;
 		public final ModConfigSpec.IntValue playerSpellCooldown;
-		public final ModConfigSpec.IntValue playerLaserDuration;
 		public final ModConfigSpec.IntValue spellBombCost;
 		public final ModConfigSpec.IntValue spellXpCost;
 		public final ModConfigSpec.BooleanValue lifePaymentEnabled;
 		public final ModConfigSpec.BooleanValue invulFrameForDanmaku;
-		public final ModConfigSpec.IntValue danmakuBuffCostTicks;
-
-		public final ModConfigSpec.BooleanValue rumiaNaturalSpawn;
-		public final ModConfigSpec.BooleanValue exRumiaConversion;
-		public final ModConfigSpec.BooleanValue rumiaDamageCap;
-		public final ModConfigSpec.BooleanValue rumiaNoTargetHealing;
-		public final ModConfigSpec.BooleanValue rumiaHairbandDrop;
-
-		public final ModConfigSpec.BooleanValue reimuSummonFlesh;
-		public final ModConfigSpec.BooleanValue reimuSummonKill;
-		public final ModConfigSpec.BooleanValue reimuSummonMoney;
-		public final ModConfigSpec.IntValue reimuSummonCost;
-		public final ModConfigSpec.BooleanValue reimuHairbandFlightEnable;
-		public final ModConfigSpec.BooleanValue reimuExtraDamageCoolDown;
-		public final ModConfigSpec.BooleanValue reimuDamageReduction;
-		public final ModConfigSpec.BooleanValue canReimuTeleportToOtherDimension;
-
-		public final ModConfigSpec.BooleanValue cirnoSpawn;
-		public final ModConfigSpec.DoubleValue cirnoFairyDrop;
-		public final ModConfigSpec.BooleanValue fairyAttackYoukaified;
-		public final ModConfigSpec.DoubleValue fairySummonReinforcement;
-
-		public final ModConfigSpec.BooleanValue useLegacySpellCards;
-
-		public final ModConfigSpec.BooleanValue smallFairyReplacement;
-		public final ModConfigSpec.BooleanValue smallFairyCanBeBeaten;
-		public final ModConfigSpec.DoubleValue smallFairySummonReinforcement;
-		public final ModConfigSpec.DoubleValue smallFairySummonStrongFairy;
-		public final ModConfigSpec.IntValue smallFairyStrength;
 
 		// 0.28: bounded, server-authored model presentation requests.
 		public final ModConfigSpec.IntValue modelHintMaxTicks;
@@ -442,12 +351,9 @@ public class YHModConfig {
 		public final ModConfigSpec.DoubleValue spellCirclePlayerRenderAlphaCutoff;
 		public final ModConfigSpec.IntValue spellCircleMaxResourceSubCircles;
 
-		// Exposure compat
-		public final ModConfigSpec.IntValue exposureCameraCooldown;
-		public final ModConfigSpec.BooleanValue exposureDeactivateAfterShot;
 		public final ModConfigSpec.IntValue spellReplicaRequiredDanmaku;
 
-		// Shared autonomous dodge — COMMON / youkaishomecoming-common.toml
+		// Autonomous dodge shared by players and the spell preview.
 		public final ModConfigSpec.BooleanValue autoDodgeEnabled;
 		public final ModConfigSpec.DoubleValue autoDodgeBaseSpeed;
 		public final ModConfigSpec.DoubleValue autoDodgeSpeedPerTier;
@@ -455,43 +361,8 @@ public class YHModConfig {
 		public final ModConfigSpec.DoubleValue autoDodgeScanRadiusPerTier;
 		public final ModConfigSpec.DoubleValue autoDodgeControlWeight;
 		public final ModConfigSpec.DoubleValue previewPilotArenaHalf;
-		public final ModConfigSpec.BooleanValue youkaiAutoDodgeEnabled;
-		public final ModConfigSpec.IntValue youkaiAutoDodgeTickInterval;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeScanRadius;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeHighSpeed;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeLowSpeed;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeMaxSpeed;
-		public final ModConfigSpec.IntValue youkaiAutoDodgeThreatTopK;
-		public final ModConfigSpec.IntValue youkaiAutoDodgePredictHorizon;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeWallClearanceRadius;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeWallClearanceGain;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeWallClearanceDangerDist;
-		public final ModConfigSpec.DoubleValue youkaiAutoDodgeWallClearanceSafeDist;
 
 		Common(ModConfigSpec.Builder builder) {
-            builder.translation("config.youkaishomecoming.common.companion_flight").push("companion_flight");
-            companionTargetMode = builder.comment("Default target frame. Absolute targets require per-entity coordinates and dimension.")
-                    .translation("config.youkaishomecoming.common.companion_flight.targetMode")
-                    .defineEnum("targetMode", TargetMode.LEGACY, TargetMode.LEGACY, TargetMode.PLAYER_LOCAL, TargetMode.PLAYER_WORLD);
-            companionOffsetX = builder.translation("config.youkaishomecoming.common.companion_flight.offsetX").defineInRange("offsetX", 0.0, -128, 128);
-            companionOffsetY = builder.translation("config.youkaishomecoming.common.companion_flight.offsetY").defineInRange("offsetY", 1.6, -128, 128);
-            companionOffsetZ = builder.translation("config.youkaishomecoming.common.companion_flight.offsetZ").defineInRange("offsetZ", 0.0, -128, 128);
-            companionMaxSpeed = builder.comment("Maximum steering velocity in blocks per tick; position locking ignores this cap.")
-                    .translation("config.youkaishomecoming.common.companion_flight.maxSpeed").defineInRange("maxSpeed", 0.85, 0.01, 4.0);
-            companionUpdateIntervalTicks = builder.comment("Target position and facing sampling interval in server ticks.")
-                    .translation("config.youkaishomecoming.common.companion_flight.updateIntervalTicks").defineInRange("updateIntervalTicks", 1, 1, 200);
-            companionMovementMode = builder.translation("config.youkaishomecoming.common.companion_flight.movementMode").defineEnum("movementMode", MovementMode.STEER);
-            companionFacingMode = builder.translation("config.youkaishomecoming.common.companion_flight.facingMode").defineEnum("facingMode", FacingMode.TRAVEL);
-			companionAutomaticSlots = builder.comment("Assign stable formation slots only for the default daily follow target.")
-					.define("automaticSlots", true);
-			companionSlotSpacing = builder.defineInRange("slotSpacing", 2.4, 1.0, 8.0);
-			companionPlannerSearchNodes = builder.comment("Maximum flying path nodes visited by a blocked daily companion route.")
-					.defineInRange("plannerSearchNodes", 96, 32, 512);
-			companionPlannerHorizon = builder.comment("Maximum local route horizon in blocks before the route is refreshed.")
-					.defineInRange("plannerHorizon", 12, 4, 32);
-			companionPlannerReplanTicks = builder.comment("Minimum ticks between blocked-route searches.")
-					.defineInRange("plannerReplanTicks", 10, 2, 40);
-            builder.pop();
 			builder.translation("config.youkaishomecoming.common.spell_market").push("spell_market");
 			{
 				spellMarketEnabled = builder.comment("Enable spell market browsing and server synchronization")
@@ -629,109 +500,9 @@ public class YHModConfig {
 						.defineInRange("fixedArenaHalfSize", 64.0, 8.0, 256.0);
 			}
 			builder.pop();
-			builder.translation("config.youkaishomecoming.common.youkaifying_effect").push("youkaifying_effect");
-			{
-				youkaifyingChance = builder.comment("Chance for flesh food to add Youkaifying effect for the first time")
-						.translation("config.youkaishomecoming.common.youkaifying_effect.youkaifyingChance")
-						.defineInRange("youkaifyingChance", 0.2, 0, 1);
-				youkaifyingConfusionTime = builder.comment("Confusion time when flesh food to add Youkaifying effect for the first time")
-						.translation("config.youkaishomecoming.common.youkaifying_effect.youkaifyingConfusionTime")
-						.defineInRange("youkaifyingConfusionTime", 200, 0, 1000000);
-				youkaifyingTime = builder.comment("Time for flesh food to add Youkaifying effect")
-						.translation("config.youkaishomecoming.common.youkaifying_effect.youkaifyingTime")
-						.defineInRange("youkaifyingTime", 1200, 0, 1000000);
-				youkaifyingThreshold = builder.comment("Threshold for Youkaifying effect to turn into Youkaified effect")
-						.translation("config.youkaishomecoming.common.youkaifying_effect.youkaifyingThreshold")
-						.defineInRange("youkaifyingThreshold", 6000, 0, 1000000);
-				youkaifiedDuration = builder.comment("Youkaified duration once reached")
-						.translation("config.youkaishomecoming.common.youkaifying_effect.youkaifiedDuration")
-						.defineInRange("youkaifiedDuration", 24000, 0, 1000000);
-				youkaifiedProlongation = builder.comment("Time for flesh food to add Youkaified effect")
-						.translation("config.youkaishomecoming.common.youkaifying_effect.youkaifiedProlongation")
-						.defineInRange("youkaifiedProlongation", 6000, 0, 1000000);
-			}
-			builder.pop();
-
-			builder.translation("config.youkaishomecoming.common.food_effect").push("food_effect");
-			{
-				breathingHealingFactor = builder.comment("Breathing Healing Factor")
-						.translation("config.youkaishomecoming.common.food_effect.breathingHealingFactor")
-						.defineInRange("breathingHealingFactor", 1.5, 1, 100);
-				teaHealingPeriod = builder.comment("Tea Healing Interval")
-						.translation("config.youkaishomecoming.common.food_effect.teaHealingPeriod")
-						.defineInRange("teaHealingPeriod", 60, 0, 10000);
-				udumbaraHealingPeriod = builder.comment("Udumbara effect Healing Interval")
-						.translation("config.youkaishomecoming.common.food_effect.udumbaraHealingPeriod")
-						.defineInRange("udumbaraHealingPeriod", 60, 0, 10000);
-				udumbaraDuration = builder.comment("Udumbara flowering duration")
-						.translation("config.youkaishomecoming.common.food_effect.udumbaraDuration")
-						.defineInRange("udumbaraDuration", 200, 0, 100000);
-				udumbaraFullMoonReduction = builder.comment("Udumbara full moon damage reduction")
-						.translation("config.youkaishomecoming.common.food_effect.udumbaraFullMoonReduction")
-						.defineInRange("udumbaraFullMoonReduction", 4, 0, 100);
-				higiHealingPeriod = builder.comment("Higi Healing Interval")
-						.translation("config.youkaishomecoming.common.food_effect.higiHealingPeriod")
-						.defineInRange("higiHealingPeriod", 60, 0, 10000);
-				fairyHealingFactor = builder.comment("Fairy Healing Factor")
-						.translation("config.youkaishomecoming.common.food_effect.fairyHealingFactor")
-						.defineInRange("fairyHealingFactor", 2d, 1, 100);
-			}
-			builder.pop();
-
-			builder.translation("config.youkaishomecoming.common.suwako_hat").push("suwako_hat");
-			{
-				frogEatCountForHat = builder.comment("Number of raiders with different types frogs need to eat in front of villager to drop Suwako hat")
-						.translation("config.youkaishomecoming.common.suwako_hat.frogEatCountForHat")
-						.defineInRange("frogEatCountForHat", 3, 1, 10);
-				frogEatRaiderVillagerSightRange = builder.comment("Range for villagers with direct sight when frog eat raiders")
-						.translation("config.youkaishomecoming.common.suwako_hat.frogEatRaiderVillagerSightRange")
-						.defineInRange("frogEatRaiderVillagerSightRange", 20, 1, 64);
-				frogEatRaiderVillagerNoSightRange = builder.comment("Range for villagers without direct sight when frog eat raiders")
-						.translation("config.youkaishomecoming.common.suwako_hat.frogEatRaiderVillagerNoSightRange")
-						.defineInRange("frogEatRaiderVillagerNoSightRange", 10, 1, 64);
-			}
-			builder.pop();
-
-			builder.translation("config.youkaishomecoming.common.koishi_attack").push("koishi_attack");
-			{
-				koishiAttackEnable = builder.comment("Enable koishi attack when player has youkaifying or youkaified effect")
-						.translation("config.youkaishomecoming.common.koishi_attack.koishiAttackEnable")
-						.define("koishiAttackEnable", true);
-				koishiAttackCoolDown = builder.comment("Time in ticks for minimum time between koishi attacks")
-						.translation("config.youkaishomecoming.common.koishi_attack.koishiAttackCoolDown")
-						.defineInRange("koishiAttackCoolDown", 6000, 1, 1000000);
-				koishiAttackChance = builder.comment("Chance every tick to do koishi attack")
-						.translation("config.youkaishomecoming.common.koishi_attack.koishiAttackChance")
-						.defineInRange("koishiAttackChance", 0.001, 0, 1);
-				koishiAttackDamage = builder.comment("Koishi attack damage")
-						.translation("config.youkaishomecoming.common.koishi_attack.koishiAttackDamage")
-						.defineInRange("koishiAttackDamage", 100, 0, 100000000);
-				koishiAttackBlockCount = builder.comment("Number of times player needs to consecutively block Koishi attack to get hat")
-						.translation("config.youkaishomecoming.common.koishi_attack.koishiAttackBlockCount")
-						.defineInRange("koishiAttackBlockCount", 3, 0, 100);
-			}
-			builder.pop();
 
 			builder.translation("config.youkaishomecoming.common.danmaku_battle").push("danmaku_battle");
 			{
-				danmakuMinPHPDamage = builder.comment("Minimum damage youkai danmaku will deal against non-player")
-						.translation("config.youkaishomecoming.common.danmaku_battle.danmakuMinPHPDamage")
-						.defineInRange("danmakuMinPHPDamage", 0.02, 0, 1);
-				danmakuPlayerPHPDamage = builder.comment("Minimum damage youkai danmaku will deal against player")
-						.translation("config.youkaishomecoming.common.danmaku_battle.danmakuPlayerPHPDamage")
-						.defineInRange("danmakuPlayerPHPDamage", 0.1, 0, 1);
-				danmakuHealOnHitTarget = builder.comment("When danmaku hits target, heal youkai health by percentage of max health")
-						.translation("config.youkaishomecoming.common.danmaku_battle.danmakuHealOnHitTarget")
-						.defineInRange("danmakuHealOnHitTarget", 0.2, 0, 1);
-				bossDanmakuDefeatOutsideCombat = builder.comment("When a player outside danmaku combat is hit by boss danmaku, apply the Beaten effect")
-						.translation("config.youkaishomecoming.common.danmaku_battle.bossDanmakuDefeatOutsideCombat")
-						.define("bossDanmakuDefeatOutsideCombat", true);
-				playerDanmakuCooldown = builder.comment("Player item cooldown for using danmaku")
-						.translation("config.youkaishomecoming.common.danmaku_battle.playerDanmakuCooldown")
-						.defineInRange("playerDanmakuCooldown", 20, 5, 1000);
-				playerLaserCooldown = builder.comment("Player item cooldown for using laser")
-						.translation("config.youkaishomecoming.common.danmaku_battle.playerLaserCooldown")
-						.defineInRange("playerLaserCooldown", 80, 5, 1000);
 				playerSpellCooldown = builder.comment("Player item cooldown for using spellcard; advances after danmaku combat")
 						.translation("config.youkaishomecoming.common.danmaku_battle.playerSpellCooldown")
 						.defineInRange("playerSpellCooldown", 60, 5, 1000);
@@ -744,17 +515,10 @@ public class YHModConfig {
 				lifePaymentEnabled = builder.comment("Allow the life payment provider (high-cost overload casting). Never deducted silently by default")
 						.translation("config.youkaishomecoming.common.danmaku_battle.lifePaymentEnabled")
 						.define("lifePaymentEnabled", false);
-				playerLaserDuration = builder.comment("Player laser duration")
-						.translation("config.youkaishomecoming.common.danmaku_battle.playerLaserDuration")
-						.defineInRange("playerLaserDuration", 100, 5, 1000);
 			invulFrameForDanmaku = builder.comment("Enable danmaku damage invulnerability frame against non-player non-youkai mobs.")
 					.comment("It's always enabled against player and youkais")
 					.translation("config.youkaishomecoming.common.danmaku_battle.invulFrameForDanmaku")
 					.define("invulFrameForDanmaku", true);
-				danmakuBuffCostTicks = builder.comment("Buff duration (ticks) consumed per danmaku/laser shot when player has youkaified/fairy effect.")
-					.comment("Set to 0 to disable buff consumption. Hat bonus bypasses this cost.")
-					.translation("config.youkaishomecoming.common.danmaku_battle.danmakuBuffCostTicks")
-					.defineInRange("danmakuBuffCostTicks", 40, 0, 10000);
 				danmakuMaxResource = builder.comment("Max resource obtainable from danmaku battle")
 						.translation("config.youkaishomecoming.common.danmaku_battle.danmakuMaxResource")
 						.defineInRange("danmakuMaxResource", 10, 4, 20);
@@ -812,81 +576,6 @@ public class YHModConfig {
 			}
 			builder.pop();
 
-			builder.translation("config.youkaishomecoming.common.rumia").push("rumia");
-			{
-				rumiaNaturalSpawn = builder.comment("If Rumia would spawn naturally around her nest if the first one goes too far. Does not affect structure spawn")
-						.translation("config.youkaishomecoming.common.rumia.rumiaNaturalSpawn")
-						.define("rumiaNaturalSpawn", true);
-				exRumiaConversion = builder.comment("Enable Ex Rumia conversion when Rumia takes too high damage in one hit")
-						.translation("config.youkaishomecoming.common.rumia.exRumiaConversion")
-						.define("exRumiaConversion", true);
-				rumiaDamageCap = builder.comment("Allow Rumia to cap incoming damage at a factor of max health")
-						.translation("config.youkaishomecoming.common.rumia.rumiaDamageCap")
-						.define("rumiaDamageCap", true);
-				rumiaNoTargetHealing = builder.comment("Enable Rumia healing when having no target")
-						.translation("config.youkaishomecoming.common.rumia.rumiaNoTargetHealing")
-						.define("rumiaNoTargetHealing", true);
-				rumiaHairbandDrop = builder.comment("Enable Ex Rumia hairband drop")
-						.translation("config.youkaishomecoming.common.rumia.rumiaHairbandDrop")
-						.define("rumiaHairbandDrop", true);
-			}
-			builder.pop();
-
-			builder.translation("config.youkaishomecoming.common.reimu").push("reimu");
-			{
-				reimuSummonFlesh = builder.comment("Summon Reimu when player eats flesh in front of villagers")
-						.translation("config.youkaishomecoming.common.reimu.reimuSummonFlesh")
-						.define("reimuSummonFlesh", true);
-				reimuSummonKill = builder.comment("Summon Reimu when player with youkaified/fying effect kills villager in front of other villagers")
-						.translation("config.youkaishomecoming.common.reimu.reimuSummonKill")
-						.define("reimuSummonKill", true);
-				reimuSummonMoney = builder.comment("Summon Reimu when player throws emerald or gold into donation box")
-						.translation("config.youkaishomecoming.common.reimu.reimuSummonMoney")
-						.define("reimuSummonMoney", true);
-				reimuSummonCost = builder.comment("Cost of emerald/gold to summon Reimu")
-						.translation("config.youkaishomecoming.common.reimu.reimuSummonCost")
-						.defineInRange("reimuSummonCost", 8, 1, 100000);
-				reimuHairbandFlightEnable = builder.comment("Enable creative flight on Reimu hairband")
-						.translation("config.youkaishomecoming.common.reimu.reimuHairbandFlightEnable")
-						.define("reimuHairbandFlightEnable", true);
-				reimuExtraDamageCoolDown = builder.comment("Enable non-danmaku extra damage cooldown on Reimu")
-						.translation("config.youkaishomecoming.common.reimu.reimuExtraDamageCoolDown")
-						.define("reimuExtraDamageCoolDown", true);
-				reimuDamageReduction = builder.comment("Enable non-danmaku damage reduction on Reimu")
-						.translation("config.youkaishomecoming.common.reimu.reimuDamageReduction")
-						.define("reimuDamageReduction", true);
-				canReimuTeleportToOtherDimension = builder.comment("If Reimu can be teleported to other dimension")
-						.translation("config.youkaishomecoming.common.reimu.canReimuTeleportToOtherDimension")
-						.define("canReimuTeleportToOtherDimension", false);
-			}
-			builder.pop();
-
-			builder.translation("config.youkaishomecoming.common.cirno").push("cirno");
-			{
-				cirnoSpawn = builder.comment("Toggle for Cirno natural spawns")
-						.translation("config.youkaishomecoming.common.cirno.cirnoSpawn")
-						.define("cirnoSpawn", true);
-				cirnoFairyDrop = builder.comment("Chance for fairy ice crystal to drop")
-						.translation("config.youkaishomecoming.common.cirno.cirnoFairyDrop")
-						.defineInRange("cirnoFairyDrop", 0.03, 0, 1);
-				fairyAttackYoukaified = builder.comment("Fairies will actively attack players with youkaifying/ed effects")
-						.translation("config.youkaishomecoming.common.cirno.fairyAttackYoukaified")
-						.define("fairyAttackYoukaified", true);
-				fairySummonReinforcement = builder.comment("Chance for fairies to summon other fairies when killed by non-danmaku damage")
-						.translation("config.youkaishomecoming.common.cirno.fairySummonReinforcement")
-						.defineInRange("fairySummonReinforcement", 0.5, 0, 1);
-			}
-			builder.pop();
-
-			builder.translation("config.youkaishomecoming.common.spell_migration").push("spell_migration");
-			{
-				useLegacySpellCards = builder.comment("Fallback to legacy Java SpellCard classes instead of data-driven migrated versions.")
-						.comment("Read at startup — restart required to apply.")
-						.translation("config.youkaishomecoming.common.spell_migration.useLegacySpellCards")
-						.define("useLegacySpellCards", false);
-			}
-			builder.pop();
-
 			builder.translation("config.youkaishomecoming.common.model_presentation").push("model_presentation");
 			{
 				modelHintMaxTicks = builder.comment("Maximum spell-side model hint duration, in ticks.").defineInRange("hintMaxTicks", 72000, 1, Integer.MAX_VALUE);
@@ -899,34 +588,8 @@ public class YHModConfig {
 			}
 			builder.pop();
 
-			builder.translation("config.youkaishomecoming.common.touhou_little_maid").push("touhou_little_maid");
-			{
-				smallFairyReplacement = builder.comment("Replace Fairies from Touhou Little Maid with a neutral fairy")
-						.translation("config.youkaishomecoming.common.touhou_little_maid.smallFairyReplacement")
-						.define("smallFairyReplacement", false);
-				smallFairyCanBeBeaten = builder.comment("Allow small fairies to enter the Beaten state instead of dying")
-						.translation("config.youkaishomecoming.common.touhou_little_maid.smallFairyCanBeBeaten")
-						.define("smallFairyCanBeBeaten", false);
-				smallFairySummonReinforcement = builder.comment("Chance for small fairies to summon other fairies when killed by non-danmaku damage")
-						.translation("config.youkaishomecoming.common.touhou_little_maid.smallFairySummonReinforcement")
-						.defineInRange("smallFairySummonReinforcement", 0.25, 0, 1);
-				smallFairySummonStrongFairy = builder.comment("Chance for small fairies to summon stronger fairies when they are set to summon reinforcements")
-						.translation("config.youkaishomecoming.common.touhou_little_maid.smallFairySummonStrongFairy")
-						.defineInRange("smallFairySummonStrongFairy", 0.1, 0, 1);
-				smallFairyStrength = builder.comment("Small Fairy spellcard strength")
-						.translation("config.youkaishomecoming.common.touhou_little_maid.smallFairyStrength")
-						.defineInRange("smallFairyStrength", 2, 0, 4);
-			}
-			builder.pop();
-
 			builder.translation("config.youkaishomecoming.common.exposure_compat").push("exposure_compat");
 			{
-				exposureCameraCooldown = builder.comment("Cooldown (ticks) applied to camera after photographing danmaku")
-						.translation("config.youkaishomecoming.common.exposure_compat.exposureCameraCooldown")
-						.defineInRange("exposureCameraCooldown", 40, 0, 600);
-				exposureDeactivateAfterShot = builder.comment("Whether to exit viewfinder after photographing danmaku")
-						.translation("config.youkaishomecoming.common.exposure_compat.exposureDeactivateAfterShot")
-						.define("exposureDeactivateAfterShot", true);
 				spellReplicaRequiredDanmaku = builder.comment("Captured danmaku needed to complete one replica film")
 						.translation("config.youkaishomecoming.common.exposure_compat.spellReplicaRequiredDanmaku")
 						.defineInRange("spellReplicaRequiredDanmaku", 500, 1, 100000);
@@ -935,7 +598,7 @@ public class YHModConfig {
 
 			builder.translation("config.youkaishomecoming.common.auto_dodge").push("auto_dodge");
 			{
-				builder.comment("Autonomous dodge shared by preview, players and live youkai entities.",
+				builder.comment("Autonomous dodge shared by preview and players.",
 						"Player movement is local-client authoritative; keep client values aligned on multiplayer.");
 				autoDodgeEnabled = builder.comment("Master switch for player auto-dodge buff logic")
 						.translation("config.youkaishomecoming.common.auto_dodge.enabled")
@@ -960,42 +623,6 @@ public class YHModConfig {
 						.defineInRange("previewArenaHalfSize", 12.0, 2.0, 64.0);
 
 				builder.comment("Server-side autonomous dodge for live YoukaiEntity instances.");
-			youkaiAutoDodgeEnabled = builder.comment("Enable the server-side pilot for youkai with the Auto Dodge effect")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiEnabled")
-						.define("youkaiEnabled", true);
-				youkaiAutoDodgeTickInterval = builder.comment("Ticks between full youkai threat scans; the last dodge velocity is held between scans")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiTickInterval")
-						.defineInRange("youkaiTickInterval", 2, 1, 20);
-				youkaiAutoDodgeScanRadius = builder.comment("Youkai threat scan radius in blocks")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiScanRadius")
-						.defineInRange("youkaiScanRadius", 16.0, 4.0, 48.0);
-				youkaiAutoDodgeHighSpeed = builder.comment("Youkai pilot high speed")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiHighSpeed")
-						.defineInRange("youkaiHighSpeed", 0.3, 0.05, 2.0);
-				youkaiAutoDodgeLowSpeed = builder.comment("Youkai pilot low speed")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiLowSpeed")
-						.defineInRange("youkaiLowSpeed", 0.14, 0.02, 1.0);
-				youkaiAutoDodgeMaxSpeed = builder.comment("Hard cap for pilot-applied youkai velocity")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiMaxSpeed")
-						.defineInRange("youkaiMaxSpeed", 0.5, 0.05, 2.0);
-				youkaiAutoDodgeThreatTopK = builder.comment("Max threats retained per youkai scan")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiThreatTopK")
-						.defineInRange("youkaiThreatTopK", 32, 4, 128);
-				youkaiAutoDodgePredictHorizon = builder.comment("Youkai prediction horizon in ticks")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiPredictHorizon")
-						.defineInRange("youkaiPredictHorizon", 8, 2, 30);
-				youkaiAutoDodgeWallClearanceRadius = builder.comment("Youkai soft wall-clearance probe radius (0 = off)")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiWallClearanceRadius")
-						.defineInRange("youkaiWallClearanceRadius", 1.5, 0.0, 8.0);
-				youkaiAutoDodgeWallClearanceGain = builder.comment("Youkai soft wall-repulsion gain")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiWallClearanceGain")
-						.defineInRange("youkaiWallClearanceGain", 0.75, 0.0, 10.0);
-				youkaiAutoDodgeWallClearanceDangerDist = builder.comment("Youkai threat clearance below which wall bias is disabled")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiWallClearanceDangerDist")
-						.defineInRange("youkaiWallClearanceDangerDist", 0.85, 0.05, 8.0);
-				youkaiAutoDodgeWallClearanceSafeDist = builder.comment("Youkai threat clearance at which full wall bias is applied")
-						.translation("config.youkaishomecoming.common.auto_dodge.youkaiWallClearanceSafeDist")
-						.defineInRange("youkaiWallClearanceSafeDist", 2.5, 0.1, 16.0);
 			}
 			builder.pop();
 		}
@@ -1025,6 +652,5 @@ public class YHModConfig {
 		// registered in GensokyoDanmaku
 		// registered in GensokyoDanmaku
 	}
-
 
 }

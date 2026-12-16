@@ -20,6 +20,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellPermissionServi
 import vibe.liteming.gensokyodanmaku.content.spell.client.ActiveSpellHudService;
 import vibe.liteming.gensokyodanmaku.events.DanmakuLastHitEvent;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
+import vibe.liteming.gensokyodanmaku.content.spell.payment.SpellPaymentProviders;
 import vibe.liteming.gensokyodanmaku.init.data.YHLangData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -91,6 +92,8 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 	private Set<String> brokenSpellCards = new LinkedHashSet<>();
 	@SerialField
 	private boolean forcedDanmakuCombat = false;
+	/** Transient server-owned combat occupancy during certification; never implies PvP consent. */
+	private boolean certificationCombat = false;
 	/** Debug/admin forced combat may ignore the spell-card inventory requirement. */
 	@SerialField
 	private boolean combatAdminBypass = false;
@@ -178,6 +181,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 			playerSpellCompletedHealth = 0;
 			playerSpellHealthSegments = new int[0];
 			forcedDanmakuCombat = false;
+			certificationCombat = false;
 			combatAdminBypass = false;
 			statusInitialized = false;
 			playerOpponents.clear();
@@ -253,7 +257,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 			}
 		}
 		if (player.level() instanceof ServerLevel && GrazeHelper.isManualCombatMode()
-				&& forcedDanmakuCombat && !combatAdminBypass
+				&& forcedDanmakuCombat && !combatAdminBypass && !isCertificationOccupied()
 				&& sessions.isEmpty() && playerOpponents.isEmpty()
 				&& !GrazeHelper.hasSpellCard(player)) {
 			// Do not strand a manual-mode player after their last card ends. Active
@@ -367,21 +371,29 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 	}
 
 	private void completePointCycle() {
-		step++;
 		int max = GrazeHelper.getMaxResource(player) * SHARD;
-		if (step == CYCLE) {
+		if (step < 0 || step >= CYCLE) step = Math.floorMod(step, CYCLE);
+		step++;
+		if (step >= CYCLE) {
 			if (life < max) {
 				life++;
 				step = 0;
 			} else if (bomb < max) {
 				bomb++;
-				step--;
+				step = CYCLE - 1;
 			} else {
-				step--;
+				step = CYCLE - 1;
 			}
-		} else {
-			if (bomb < max) bomb++;
-			else if (life < max) step++;
+			return;
+		}
+		if (bomb < max) {
+			bomb++;
+		} else if (life < max) {
+			step++;
+			if (step >= CYCLE) {
+				life++;
+				step = 0;
+			}
 		}
 	}
 
@@ -398,9 +410,9 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 			boolean playerSpellProjectile) {
 		if (!GrazeHelper.canReceiveDanmaku(player)) return HitType.NONE;
 		// Certification is No-Hit, including contacts during i-frames. Resolve
-		// it before spell bars or novice auto-bomb can turn the contact into BOMB.
+		// only contacts emitted by the author's active certification entity.
 		if (player instanceof ServerPlayer sp
-				&& vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationContactGateway.tryHandleContact(sp)) {
+				&& vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationContactGateway.tryHandleContact(sp, source)) {
 			return HitType.LAST;
 		}
 		if (!hasInitializedCombatContext(source)) return HitType.NONE;
@@ -411,8 +423,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 			return HitType.INVUL;
 		}
 		int erased = eraseActiveDanmakuForHit(source);
-		// An active player spell bar absorbs misses until it reaches zero. The breaking
-		// hit interrupts the card and costs one LIFE, without normal POWER loss.
+		// A breaking hit settles the card by type. A certified survival card spends BOMB only.
 		if (player instanceof ServerPlayer sp) {
 			HitType spellHit = SpellContainer.consumeSpellBarHit(sp, source, damage, playerSpellProjectile);
 			if (spellHit != null) {
@@ -503,7 +514,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		// full resource HUD whenever that projection is active.
 		if (player != null && player.level().isClientSide) return fullInfo(icon);
 		if (sessions.isEmpty()) {
-			if (forcedDanmakuCombat || !playerOpponents.isEmpty()) {
+			if (forcedDanmakuCombat || certificationCombat || !playerOpponents.isEmpty()) {
 				return fullInfo(icon);
 			}
 			boolean holding = YHStgApi.shouldShowPower(player);
@@ -543,7 +554,29 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 
 	public boolean isInDanmakuCombat() {
 		if (player != null && player.level().isClientSide) return trackedDanmakuCombat;
-		return forcedDanmakuCombat || !sessions.isEmpty() || !playerOpponents.isEmpty();
+		return forcedDanmakuCombat || certificationCombat || !sessions.isEmpty() || !playerOpponents.isEmpty();
+	}
+
+	public boolean isCertificationCombat() {
+		return certificationCombat;
+	}
+
+	/** Server-authoritative trial occupancy: enables combat HUD/resources without implying PvP consent. */
+	public void setCertificationCombat(boolean enabled) {
+		if (enabled) {
+			if (!GrazeHelper.canReceiveDanmaku(player)) return;
+			if (!isInDanmakuCombat()) {
+				if (player instanceof ServerPlayer sp) {
+					SpellContainer.clearOutsideCombat(sp);
+				}
+				initStatus();
+			}
+			certificationCombat = true;
+		} else if (certificationCombat) {
+			certificationCombat = false;
+			settleCombatIfIdle();
+		}
+		dirty = true;
 	}
 
 	/**
@@ -572,15 +605,20 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		}
 		// Keep life/bomb/power across sessions so above-default gains persist
 		// and depleted values are not free-refilled on the next initStatus().
-		if (hidden != 0) {
-			hidden = 0;
-			changed = true;
-		}
+		if (clearTransientPoints()) changed = true;
 		if (step != 0) {
 			step = 0;
 			changed = true;
 		}
 		if (changed) dirty = true;
+	}
+
+	/** A server billing in points must let the player bring graze progress into certification. */
+	private boolean clearTransientPoints() {
+		if (hidden == 0 || SpellPaymentProviders.POINTS.toString().equals(
+				YHModConfig.COMMON.certificationStartPaymentProvider.get())) return false;
+		hidden = 0;
+		return true;
 	}
 
 	public boolean hasPlayerOpponent(UUID id) {
@@ -661,6 +699,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 	}
 
 	public void initSession(LivingEntity youkai) {
+		if (isCertificationOccupied() || youkai instanceof vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity) return;
 		if (!GrazeHelper.canReceiveDanmaku(player)) return;
 		if (!statusInitialized) initStatus();
 		if (sessions.containsKey(youkai.getUUID())) return;
@@ -717,8 +756,17 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		dirty = true;
 	}
 
+	private boolean isCertificationOccupied() {
+		return certificationCombat
+				|| vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE
+						.isOccupyingCombat(player);
+	}
+
 	public boolean shouldHurt(LivingEntity target) {
 		if (!canPlayerDanmakuHit(target)) return false;
+		if (target instanceof vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity) {
+			return true;
+		}
 		// Ordinary mobs are damage targets, not automatically STG session hosts.
 		if (target instanceof vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntimeHost
 				&& !(target instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuHostProxy)
@@ -732,7 +780,12 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		if (weak > 0 || target == player || target.isAlliedTo(player)
 				|| target.hasEffect(YHEffects.BEATEN.holder())
 				|| target instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuHostProxy) return false;
+		if (target instanceof vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity cert) {
+			return player != null && player.getUUID().equals(cert.authorId());
+		}
+		if (isCertificationOccupied()) return false;
 		if (target instanceof Player other) {
+			if (HOLDER.get(other).isCertificationOccupied()) return false;
 			return GrazeHelper.canReceiveDanmaku(other)
 					&& (forcedDanmakuCombat || playerOpponents.contains(other.getUUID()));
 		}
@@ -745,8 +798,16 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 
 	public boolean shouldAbsorbDanmakuFrom(@Nullable LivingEntity source) {
 		if (!isInDanmakuCombat()) return false;
+		if (isCertificationOccupied()) {
+			return source instanceof vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity cert
+					&& player != null && player.getUUID().equals(cert.authorId());
+		}
+		if (source instanceof Player other) {
+			if (HOLDER.get(other).isCertificationOccupied()) return false;
+			return playerOpponents.contains(other.getUUID())
+					|| forcedDanmakuCombat && HOLDER.get(other).isForcedDanmakuCombat();
+		}
 		if (forcedDanmakuCombat) return true;
-		if (source instanceof Player other) return playerOpponents.contains(other.getUUID());
 		return source != null && sessions.containsKey(source.getUUID());
 	}
 
@@ -754,6 +815,15 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 	public boolean prepareDanmakuHitContext(@Nullable LivingEntity source) {
 		if (!GrazeHelper.canReceiveDanmaku(player) || source == null
 				|| source == player || source.isAlliedTo(player)) return false;
+		if (isCertificationOccupied()) {
+			if (!(source instanceof vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity cert)
+					|| player == null || !player.getUUID().equals(cert.authorId())) {
+				return false;
+			}
+			if (!statusInitialized) initStatus();
+			return true;
+		}
+		if (source instanceof Player attacker && HOLDER.get(attacker).isCertificationOccupied()) return false;
 		if (forcedDanmakuCombat) {
 			if (!statusInitialized) initStatus();
 			return true;
@@ -1198,6 +1268,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		sessions.clear();
 		clearPlayerOpponents();
 		forcedDanmakuCombat = false;
+		certificationCombat = false;
 		combatAdminBypass = false;
 		statusInitialized = false;
 		brokenSpellCards.clear();
@@ -1322,7 +1393,7 @@ public class GrazeCapability extends PlayerCapabilityTemplate<GrazeCapability> {
 		activeNonSpellCardKey = "";
 		lastSpellUsedThisCombat = false;
 		spellInvulnerable = false;
-		hidden = 0;
+		clearTransientPoints();
 		step = 0;
 		dirty = true;
 		if (player instanceof ServerPlayer sp) {

@@ -5,7 +5,6 @@ import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationMa
 import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationQuote;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationService;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellStorage;
-import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
 import vibe.liteming.gensokyodanmaku.init.data.YHLangData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
@@ -93,15 +92,15 @@ public record CertificationStartRequestToServer(String quoteId, byte[] snapshotP
 	}
 
 	private void start(ServerPlayer player, CertificationQuote quote) {
-		if (freshSnapshot && snapshotPng != null && snapshotPng.length > 0) {
-			DynamicSpellItem.setCardFaceRefreshRequired(CertificationService.findUnfinishedDraft(
-					player, quote.healthPlan().rootDefinition().id), false);
-		}
 		if (!CertificationService.start(player, quote)) {
 			player.displayClientMessage(YHLangData.CERT_START_FAIL.get(
 					YHLangData.CERT_START_REJECTED.get()), false);
 		} else if (snapshotPng != null && snapshotPng.length > 0) {
-			CertifiedSpellStorage.saveSnapshot(player.server, quote.definitionHash(), snapshotPng);
+			String photoHash = CertifiedSpellStorage.saveSnapshotBytes(player.server, snapshotPng);
+			if (photoHash != null) {
+				var trial = CertificationManager.INSTANCE.getActiveTrial(player);
+				if (trial != null) trial.setSnapshotHash(photoHash);
+			}
 		}
 	}
 }

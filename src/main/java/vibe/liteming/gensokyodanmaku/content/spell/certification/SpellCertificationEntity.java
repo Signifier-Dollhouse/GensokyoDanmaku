@@ -212,9 +212,18 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 		return target instanceof ServerPlayer p && p.getUUID().equals(authorId);
 	}
 
+	private boolean isOwnedByAuthor(DamageSource source) {
+		var direct = source.getDirectEntity();
+		var owner = direct instanceof net.minecraft.world.entity.projectile.Projectile projectile
+				? projectile.getOwner() : null;
+		return controller != null && CertificationContactGateway.caster(owner != null ? owner : source.getEntity())
+				== controller.author();
+	}
+
 	@Override
 	protected void actuallyHurt(DamageSource source, float amount) {
-		if (level().isClientSide || controller == null || !controller.canBeBroken() || !isDanmakuDamage(source)) {
+		if (level().isClientSide || controller == null || !controller.canBeBroken()
+				|| !isDanmakuDamage(source) || !isOwnedByAuthor(source)) {
 			return;
 		}
 		if (controller.state() != CertificationState.ACTIVE) {
@@ -228,9 +237,13 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 			this.setHealth(remaining);
 			return;
 		}
-		this.setHealth(0);
-		if (spellRuntime != null && spellRuntime.triggerSpellHealthBreak(this, source)) {
-			return;
+		if (spellRuntime != null) {
+			boolean next = spellRuntime.hasSpellBreakTarget();
+			if (spellRuntime.triggerSpellHealthBreak(this, source)) return;
+			if (next) {
+				controller.onTransitionFailed();
+				return;
+			}
 		}
 		controller.onSpellBroken();
 	}
@@ -267,6 +280,11 @@ public class SpellCertificationEntity extends ShooterEntity implements SpellRunt
 		return spellHealth == null ? (int) getMaxHealth() : spellHealthMaximum;
 	}
 
+	public void spellHealthTransitionFailed() {
+		if (controller != null) controller.onTransitionFailed();
+	}
+
+	@Override
 	public boolean spellHealthTimeoutEndsFight() {
 		return controller != null && controller.canBeBroken();
 	}

@@ -2,6 +2,7 @@ package vibe.liteming.gensokyodanmaku.compat.stg;
 
 import dev.xkmc.danmakuapi.api.IDanmakuEntity;
 import dev.xkmc.danmakuapi.api.IYoukaiEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationContactGateway;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -23,6 +24,12 @@ public final class DanmakuApiStgBridge {
 		if (!(target instanceof LivingEntity living)) return false;
 		Entity owner = danmaku.self().getOwner();
 
+		if (CertificationContactGateway.blocksContact(owner, living)) return true;
+		if (living instanceof ServerPlayer victim && CertificationContactGateway.caster(owner) instanceof
+				vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity trial) {
+			CertificationContactGateway.tryHandleContact(victim, trial);
+			return true;
+		}
 		if (living instanceof ServerPlayer player) {
 			if (owner instanceof LivingEntity attacker && attacker != player && attacker.level() == player.level()
 					&& !attacker.isAlliedTo(player)

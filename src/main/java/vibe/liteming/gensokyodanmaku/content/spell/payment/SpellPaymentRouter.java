@@ -2,6 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.spell.payment;
 
 
 
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -55,12 +56,25 @@ public final class SpellPaymentRouter {
 		return provider.quote(player, costUnits, context);
 	}
 
+	/** Pay the server's cached offer. Only the normal payment event may override it. */
+	public static PaymentResult payQuoted(ServerPlayer player, PaymentQuote quote) {
+		if (ModList.get().isLoaded("kubejs")) {
+			return vibe.liteming.gensokyodanmaku.compat.kubejs.spell.SpellScriptHooks.payQuoted(player, quote);
+		}
+		return quote.provider().tryPay(player, quote);
+	}
+
 	public static ResourceLocation providerId(ServerPlayer player, SpellCostContext context) {
 		return defaultProvider(context).id();
 	}
 
-	/** Refund through the provider named on the receipt. */
+	/** A provider may throw after crediting the player. Finish cleanup without retrying the transfer. */
 	public static void refund(ServerPlayer player, PaymentReceipt receipt) {
-		receipt.provider().refund(player, receipt);
+		try {
+			receipt.provider().refund(player, receipt);
+		} catch (RuntimeException ex) {
+			GensokyoDanmaku.LOGGER.error("Unconfirmed refund for player {} receipt {} context {} amount {}. Check provider records before retrying.",
+					player.getUUID(), receipt.receiptId(), receipt.context(), receipt.amount(), ex);
+		}
 	}
 }

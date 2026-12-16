@@ -9,6 +9,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import vibe.liteming.gensokyodanmaku.compat.stg.YHStgApi;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationContactGateway;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuProxyEntity;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.EntitySpellProxyEntity;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.VirtualDanmakuHolder;
@@ -33,7 +34,8 @@ public final class DanmakuCaptureService {
 
     public static Capture collect(ServerPlayer player, float fovDegrees) {
         Capture capture = new Capture(player, frustum(player.getEyePosition(), player.getLookAngle(), fovDegrees));
-        if (!(player.level() instanceof ServerLevel level) || YHStgApi.getBomb(player) < 1.0) return capture;
+        if (!(player.level() instanceof ServerLevel level) || CertificationContactGateway.blocksCapture(player)
+                || YHStgApi.getBomb(player) < 1.0) return capture;
         AABB box = AABB.ofSize(player.getEyePosition(), DEFAULT_RANGE * 2, DEFAULT_RANGE * 2, DEFAULT_RANGE * 2);
         for (DanmakuProxyEntity proxy : level.getEntitiesOfClass(DanmakuProxyEntity.class, box)) {
             if (!proxy.isOwnedBy(player)) capture.scan(proxy, proxy.getSpellDefinitionId(), proxy.getDanmakuHolder());
@@ -44,11 +46,9 @@ public final class DanmakuCaptureService {
             if (capture.size() >= limit()) return capture;
         }
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, box, e -> e != player)) {
-            if (entity instanceof SpellCertificationEntity certification) {
-                capture.scan(certification, certification, certification.getSpellDefinitionId(), certification.captureSnapshot());
-            }
+            if (entity instanceof SpellCertificationEntity) continue;
             MobSpellDriver driver = MobSpellManager.getDriver(entity);
-            if (driver != null && !(entity instanceof SpellCertificationEntity)) {
+            if (driver != null) {
                 capture.scan(driver, entity, driver.getSpellDefinitionId(), driver.captureSnapshot());
             }
             if (capture.size() >= limit()) return capture;
@@ -63,11 +63,13 @@ public final class DanmakuCaptureService {
     }
 
     public static CaptureOutcome commit(Capture capture) {
-        if (capture == null || capture.size() == 0 || YHStgApi.getBomb(capture.player) < 1.0) return CaptureOutcome.EMPTY;
+        if (capture == null || capture.size() == 0 || CertificationContactGateway.blocksCapture(capture.player)
+                || YHStgApi.getBomb(capture.player) < 1.0) return CaptureOutcome.EMPTY;
         int erased = 0;
         var erasedSources = new java.util.HashMap<ResourceLocation, Integer>();
         for (Candidate candidate : capture.candidates) {
-            if (!candidate.projectile.isValid()) continue;
+            if (!candidate.projectile.isValid() || CertificationContactGateway.blocksCapture(candidate.host)
+                    || CertificationContactGateway.blocksCapture(candidate.projectile.getOwner())) continue;
             boolean removed = erase(capture.player, candidate.owner, candidate.projectile);
             if (removed) {
                 erased++;
@@ -98,9 +100,10 @@ public final class DanmakuCaptureService {
             scan(host, host, source, holder.snapshot());
         }
         private void scan(Object owner, LivingEntity host, ResourceLocation source, List<SimplifiedProjectile> projectiles) {
+            if (CertificationContactGateway.blocksCapture(host)) return;
             for (SimplifiedProjectile projectile : projectiles) {
                 if (candidates.size() >= limit() || !projectile.isValid() || seen.put(projectile, Boolean.TRUE) != null
-                        || projectile.getOwner() == player
+                        || projectile.getOwner() == player || CertificationContactGateway.blocksCapture(projectile.getOwner())
                         || !frustum.contains(projectile.position())) continue;
                 candidates.add(new Candidate(owner, host, projectile, source));
             }
@@ -114,7 +117,6 @@ public final class DanmakuCaptureService {
         if (host instanceof DanmakuProxyEntity proxy) return proxy.eraseDanmaku(projectile);
         if (host instanceof EntitySpellProxyEntity proxy) return proxy.eraseDanmaku(projectile);
         if (host instanceof MobSpellDriver driver) return driver.eraseCaptured(projectile);
-        if (host instanceof SpellCertificationEntity certification) return certification.eraseCaptured(projectile);
         if (host instanceof SimplifiedProjectile entity) {
             entity.erase(player);
             return !entity.isValid();

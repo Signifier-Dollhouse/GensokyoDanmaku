@@ -2,6 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 
 import dev.xkmc.danmakuapi.api.IDanmakuEntity;
 import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationContactGateway;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,6 +27,12 @@ public final class RuntimeDanmakuSupport {
 		while (targetEntity instanceof net.neoforged.neoforge.entity.PartEntity<?> part) targetEntity = part.getParent();
 		if (!(targetEntity instanceof LivingEntity target)) {
 			if (projectile instanceof IDanmakuEntity dan) dan.hurtTarget(hit);
+			return;
+		}
+		if (CertificationContactGateway.blocksContact(owner, target)) return;
+		if (target instanceof ServerPlayer victim && CertificationContactGateway.caster(owner) instanceof
+				vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificationEntity trial) {
+			CertificationContactGateway.tryHandleContact(victim, trial);
 			return;
 		}
 		if (target instanceof ServerPlayer player) {

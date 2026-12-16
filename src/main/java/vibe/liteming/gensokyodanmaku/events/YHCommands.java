@@ -3,10 +3,7 @@ import dev.xkmc.fastprojectileapi.FastProjectileAPI;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.SpellColorExtractor;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationService;
-import vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellRewardService;
-import vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellStorage;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.PendingRewardStorage;
-import vibe.liteming.gensokyodanmaku.content.spell.certification.SpellCertificate;
 import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 
 
@@ -113,7 +110,6 @@ public class YHCommands {
 		runHeadlessSelfTest(event.getServer());
 	}
 
-	/** Re-delivers pending certified rewards when the creator logs in (design doc §16). */
 	
 	@SubscribeEvent
 	public static void onServerStopping(ServerStoppingEvent event) {
@@ -1270,25 +1266,14 @@ public class YHCommands {
 
 	private static int claimCertifiedRewards(com.mojang.brigadier.context.CommandContext<CommandSourceStack> ctx) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
 		var player = EntityArgument.getPlayer(ctx, "targets");
-		String hash = PendingRewardStorage.peek(player.server, player.getUUID());
-		if (hash == null) {
-			ctx.getSource().sendSystemMessage(Component.literal("[YH] no pending certified rewards"));
-			return 0;
-		}
-		SpellCertificate certificate = CertifiedSpellStorage.loadCertificate(player.server, hash);
-		SpellDefinition definition = CertifiedSpellStorage.loadDefinition(player.server, hash);
-		if (certificate == null || definition == null) {
-			ctx.getSource().sendSystemMessage(Component.literal("[YH] pending reward data missing"));
-			return 0;
-		}
-		ItemStack stack = CertifiedSpellRewardService.buildCertifiedStack(player.server, certificate, definition);
-		if (player.getInventory().add(stack)) {
-			PendingRewardStorage.claim(player.server, player.getUUID(), hash);
-			ctx.getSource().sendSystemMessage(Component.literal("[YH] claimed: " + definition.display.name()));
-			return 1;
-		}
-		ctx.getSource().sendSystemMessage(Component.literal("[YH] inventory full"));
-		return 0;
+		PendingRewardStorage.Result result = PendingRewardStorage.claimNext(player, true);
+		ctx.getSource().sendSystemMessage(Component.literal(switch (result) {
+			case DELIVERED -> "[YH] claimed";
+			case FULL -> "[YH] inventory full";
+			case MISSING -> "[YH] no pending certified rewards";
+			case ERROR -> "[YH] pending reward data missing";
+		}));
+		return result == PendingRewardStorage.Result.DELIVERED ? 1 : 0;
 	}
 
 }

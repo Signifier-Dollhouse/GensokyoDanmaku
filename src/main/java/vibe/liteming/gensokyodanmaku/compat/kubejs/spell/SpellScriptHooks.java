@@ -32,8 +32,17 @@ public final class SpellScriptHooks {
 
 	public static PaymentResult pay(ServerPlayer player, long units, SpellCostContext context,
 			SpellPaymentProvider provider) {
+		return pay(player, units, context, provider, null);
+	}
+
+	public static PaymentResult payQuoted(ServerPlayer player, PaymentQuote offer) {
+		return pay(player, offer.costUnits(), offer.context(), offer.provider(), offer);
+	}
+
+	private static PaymentResult pay(ServerPlayer player, long units, SpellCostContext context,
+			SpellPaymentProvider provider, @org.jetbrains.annotations.Nullable PaymentQuote offer) {
 		if (!YHSpellKubeJSEvents.SPELL_PAYMENT.hasListeners()) {
-			return provider.tryPay(player, provider.quote(player, units, context));
+			return provider.tryPay(player, offer == null ? provider.quote(player, units, context) : offer);
 		}
 		var select = new SpellPaymentEventJS(player, context, units, provider);
 		if (YHSpellKubeJSEvents.SPELL_PAYMENT.post(select).interruptFalse()) {
@@ -42,12 +51,12 @@ public final class SpellScriptHooks {
 		if (select.handled()) return PaymentResult.takenOver();
 		provider = select.provider();
 		var quote = new SpellPaymentEventJS(player, context, units, provider);
-		quote.setQuote(provider.quote(player, units, context));
+		quote.setQuote(offer != null && provider == offer.provider() ? offer : provider.quote(player, units, context));
 		if (YHSpellKubeJSEvents.SPELL_PAYMENT.post(quote).interruptFalse()) {
 			return PaymentResult.failure(quote.reason() == null ? "script_rejected" : quote.reason());
 		}
 		if (quote.handled()) return PaymentResult.takenOver();
 		if (quote.quote() == null) return PaymentResult.failure("script_missing_quote");
-        return provider.tryPay(player, quote.quote());
+		return provider.tryPay(player, quote.quote());
 	}
 }

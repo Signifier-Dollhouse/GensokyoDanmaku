@@ -65,19 +65,13 @@ public final class CertificationService {
 			throw new SpellAnalysisException("Non-spells do not enter certification");
 		}
 		CertificationActionPlacement.validate(definition);
-		// Health and timeout are declaration data. The break chain is the only
-		// successful certification path; timeout targets remain legal boss behavior
-		// but any timeout fails the trial.
+		// The plan selects the same success path the trial will play.
 		SpellHealthPlan healthPlan = SpellHealthPlan.analyze(definition, spellId -> {
 			SpellDefinition dependency =
 					vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRegistry.get(spellId);
 			if (dependency != null) CertificationActionPlacement.validate(dependency);
 			return dependency;
 		});
-		int durationTicks = healthPlan.totalDurationTicks();
-		int spellHp = healthPlan.totalHealth();
-		// the arena half size is fixed by config (UI selection is ignored)
-		double halfSize = YHModConfig.COMMON.certificationFixedArenaHalfSize.get();
 		SpecialNodeCounter.Summary nodes = SpecialNodeCounter.summarize(healthPlan.definitions().values());
 		SpellDraftBudget budget;
 		SpellAnalysis analysis;
@@ -97,22 +91,31 @@ public final class CertificationService {
 				operatorTest ? 0 : GrazeHelper.getEffectivePowerLevel(player));
 		int maxSpawnPerTickBudget = operatorTest ? budget.maxSpawnPerTick()
 				: budget.maxSpawnPerTickForPower(rank, GrazeHelper.getEffectivePowerLevel(player));
+		return price(player, healthPlan, budget, nodes, analysis, operatorTest, maxSpawnPerTickBudget, player.level().getGameTime());
+	}
+
+	/** Finalize the server offer after validation, using only the frozen plan and the player's budget. */
+	static CertificationQuote price(ServerPlayer player, SpellHealthPlan healthPlan, SpellDraftBudget budget,
+			SpecialNodeCounter.Summary nodes, SpellAnalysis analysis, boolean operatorTest, int maxSpawnPerTickBudget,
+			long gameTime) {
+		int durationTicks = healthPlan.totalDurationTicks();
+		double halfSize = YHModConfig.COMMON.certificationFixedArenaHalfSize.get();
 		String hash = SpellHash.canonicalBundleHash(healthPlan.definitions());
 		// Start fee is a fixed anti-spam toll (design §14), decoupled from spell power —
 		// spam protection lives in maxConcurrentTrials and quote expiration.
-		long startCost = YHModConfig.COMMON.certificationStartCostUnits.get();
+		long startCost = operatorTest ? 0 : YHModConfig.COMMON.certificationStartCostUnits.get();
 		// Cast/issue cost is duration-driven: 100-tick minimum, then
 		// +0.2 BOMB / +1 XP per additional 20 ticks.
 		int rewardDuration = rewardDurationTicks(durationTicks);
-		long durationCost = vibe.liteming.gensokyodanmaku.content.spell.payment.CastCost.unitsForDuration(rewardDuration);
-		long castCost = saturatedAdd(durationCost, budget.nodeCostUnits(nodes));
-		castCost = SpellItemCost.scaleTypeCost(castCost, definition.itemForm.cardType(),
-				SpellCostContext.SPELL_CAST_NON_STG);
+		long castCost = certifiedCost(healthPlan, budget, nodes);
 		long issueCost = YHModConfig.COMMON.certificationIssueFeeEnabled.get() ? castCost : 0;
+		// Resolve once. Config reloads during the trial must not switch the currency at checkout.
+		var start = SpellPaymentRouter.quote(player, startCost, SpellCostContext.CERTIFICATION_START);
+		var issue = issueCost > 0 ? SpellPaymentRouter.quote(player, issueCost, SpellCostContext.CERTIFICATION_ISSUE) : null;
 		return new CertificationQuote(UUID.randomUUID().toString(), hash, durationTicks, halfSize,
-				startCost, issueCost, castCost, rewardDuration,
-				spellHp, budget.legacyExperimentalQuota(), budget, nodes,
-				operatorTest, healthPlan, analysis, maxSpawnPerTickBudget, player.level().getGameTime());
+				start, issue, YHModConfig.COMMON.certificationRefundOnFailure.get(), castCost, rewardDuration,
+				healthPlan.totalHealth(), budget.legacyExperimentalQuota(), budget, nodes,
+				operatorTest, healthPlan, analysis, maxSpawnPerTickBudget, gameTime);
 	}
 
 	@Nullable
@@ -209,8 +212,8 @@ public final class CertificationService {
 			LOGGER.info("[YH] start rejected: matching unfinished draft is no longer present");
 			return false;
 		}
-		PaymentResult payment = SpellPaymentRouter.pay(player, quote.startCostUnits(),
-				SpellCostContext.CERTIFICATION_START);
+		if (quote.operatorTest() || !quoteCostsMatchCurrentConfig(quote)) return false;
+		PaymentResult payment = SpellPaymentRouter.payQuoted(player, quote.startPayment());
 		if (!payment.success()) {
 			LOGGER.info("[YH] start rejected: payment failed: {}", payment);
 			return false;
@@ -223,9 +226,9 @@ public final class CertificationService {
 	}
 
 	/** A real opponent battle (Youkai session or PvP duel); forced combat alone is fine. */
-	private static boolean inRealBattle(ServerPlayer player) {
+	static boolean inRealBattle(ServerPlayer player) {
 		var cap = vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER.get(player);
-		return cap.isInSession() || !cap.snapshotOpponents().ids().isEmpty();
+		return cap.hasActiveOpponentSession();
 	}
 
 	/** OP test path: starts without paying the start fee. */
@@ -245,81 +248,77 @@ public final class CertificationService {
 	private static boolean spawnTrial(ServerPlayer player, CertificationQuote quote,
 									  @Nullable PaymentReceipt startReceipt, int breakHealth,
 									  boolean timeoutCompletes, boolean requireDraft) {
-		SpellDefinition definition = CertificationManager.INSTANCE.getQuoteDefinition(quote.quoteId());
-		if (definition == null) {
-			if (startReceipt != null) {
-				SpellPaymentRouter.refund(player, startReceipt);
+		SpellCertificationEntity entity = null;
+		CertificationController registered = null;
+		ItemStack consumed = null;
+		boolean prepared = false;
+		try {
+			SpellDefinition definition = CertificationManager.INSTANCE.getQuoteDefinition(quote.quoteId());
+			if (definition == null) return false;
+			// Revalidate after payment callbacks before taking a draft.
+			if (inRealBattle(player) || !quote.definitionHash().equals(SpellHash.canonicalBundleHash(quote.healthPlan().definitions()))
+					|| quote.durationTicks() != clampDuration(quote.durationTicks())
+					|| quote.arenaHalfSize() != YHModConfig.COMMON.certificationFixedArenaHalfSize.get()
+					|| !quoteStillValid(player, quote, requireDraft)) return false;
+			if (requireDraft) {
+				consumed = consumeDraft(player, definition.id, quote.draftBudget());
+				if (consumed == null) return false;
 			}
-			return false;
-		}
-		// Re-check the cached definition and current bounds at the payment boundary;
-		// registry reloads or config changes must invalidate an old quote.
-		if (!quote.definitionHash().equals(SpellHash.canonicalBundleHash(quote.healthPlan().definitions()))
-				|| quote.durationTicks() != clampDuration(quote.durationTicks())
-				|| quote.arenaHalfSize() != YHModConfig.COMMON.certificationFixedArenaHalfSize.get()
-				|| !quoteStillValid(player, quote, requireDraft)) {
-			if (startReceipt != null) {
-				SpellPaymentRouter.refund(player, startReceipt);
+			String definitionHash = quote.definitionHash();
+			long movementSeed = player.level().random.nextLong();
+			entity = new SpellCertificationEntity(
+					GDMEntities.SPELL_CERTIFICATION.get(), player.level());
+			// plain spell HP: the enemy's max health comes from the spell definition
+			var maxHealth = entity.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
+			if (maxHealth != null) {
+				maxHealth.setBaseValue(Math.max(1, breakHealth));
 			}
+			entity.initializeSpellHealth(Math.max(1, breakHealth));
+			// the certification enemy glows so the player can always find their target
+			entity.setGlowingTag(true);
+			entity.setPos(player.position());
+			entity.initCertification(player, definition, definitionHash, quote, movementSeed, timeoutCompletes);
+			var controller = entity.controller();
+			if (consumed != null) controller.setConsumedDraft(consumed);
+			if (startReceipt != null) controller.setStartReceipt(startReceipt);
+			if (!CertificationManager.INSTANCE.register(player, controller)) return false;
+			// From here even synchronous removal during join settles through this controller.
+			registered = controller;
+			if (!player.level().addFreshEntity(entity) || inRealBattle(player) || entity.isRemoved()
+					|| controller.state() != CertificationState.DEPOSIT_PAID) return false;
+			vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer.clear(player);
+			controller.beginPrepare();
+			prepared = !entity.isRemoved() && controller.state() == CertificationState.PREPARE;
+			return prepared;
+		} catch (RuntimeException ex) {
+			LOGGER.error("Cannot prepare certification trial", ex);
 			return false;
-		}
-		ItemStack consumed = requireDraft ? consumeDraft(player, definition.id, quote.draftBudget()) : null;
-		if (requireDraft && consumed == null) {
-			if (startReceipt != null) {
-				SpellPaymentRouter.refund(player, startReceipt);
+		} finally {
+			if (registered == null) {
+				try {
+					if (startReceipt != null) SpellPaymentRouter.refund(player, startReceipt);
+				} finally {
+					returnConsumedDraft(player, consumed);
+				}
+			} else if (!prepared) {
+				try {
+					registered.abortIfUnfinished();
+				} finally {
+					entity.discard();
+				}
 			}
-			return false;
 		}
-		// entering the certification ends and clears any spell card the player
-		// is currently releasing (their danmaku would pollute the trial)
-		vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer.clear(player);
-		String definitionHash = quote.definitionHash();
-		long movementSeed = player.level().random.nextLong();
-		SpellCertificationEntity entity = new SpellCertificationEntity(
-				GDMEntities.SPELL_CERTIFICATION.get(), player.level());
-		// plain spell HP: the enemy's max health comes from the spell definition
-		var maxHealth = entity.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH);
-		if (maxHealth != null) {
-			maxHealth.setBaseValue(Math.max(1, breakHealth));
-		}
-		entity.initializeSpellHealth(Math.max(1, breakHealth));
-		// the certification enemy glows so the player can always find their target
-		entity.setGlowingTag(true);
-		entity.setPos(player.position());
-		entity.initCertification(player, definition, definitionHash, quote, movementSeed, timeoutCompletes);
-		CertificationController controller = entity.controller();
-		if (!CertificationManager.INSTANCE.register(player, controller)) {
-			if (startReceipt != null) {
-				SpellPaymentRouter.refund(player, startReceipt);
-			}
-			returnConsumedDraft(player, consumed);
-			return false;
-		}
-		if (!player.level().addFreshEntity(entity)) {
-			CertificationManager.INSTANCE.remove(player.getUUID());
-			if (startReceipt != null) SpellPaymentRouter.refund(player, startReceipt);
-			returnConsumedDraft(player, consumed);
-			entity.discard();
-			return false;
-		}
-		if (startReceipt != null) {
-			controller.setStartReceipt(startReceipt);
-		}
-		// Starting a survival certification consumes the player's draft card; a
-		// failed trial returns it along the same path as the reward.
-		if (consumed != null) {
-			controller.setConsumedDraft(consumed);
-		}
-		controller.beginPrepare();
-		return true;
+	}
+
+	private static long certifiedCost(SpellHealthPlan plan, SpellDraftBudget budget, SpecialNodeCounter.Summary nodes) {
+		long durationCost = vibe.liteming.gensokyodanmaku.content.spell.payment.CastCost.unitsForDuration(
+				rewardDurationTicks(plan.totalDurationTicks()));
+		return SpellItemCost.scaleTypeCost(saturatedAdd(durationCost, budget.nodeCostUnits(nodes)),
+				plan.rootDefinition().itemForm.cardType(), SpellCostContext.SPELL_CAST_NON_STG);
 	}
 
 	private static boolean quoteCostsMatchCurrentConfig(CertificationQuote quote) {
-		long durationCost = vibe.liteming.gensokyodanmaku.content.spell.payment.CastCost.unitsForDuration(
-				rewardDurationTicks(quote.durationTicks()));
-		long castCost = saturatedAdd(durationCost, quote.draftBudget().nodeCostUnits(quote.nodeSummary()));
-		castCost = SpellItemCost.scaleTypeCost(castCost,
-				quote.healthPlan().rootDefinition().itemForm.cardType(), SpellCostContext.SPELL_CAST_NON_STG);
+		long castCost = certifiedCost(quote.healthPlan(), quote.draftBudget(), quote.nodeSummary());
 		long issueCost = YHModConfig.COMMON.certificationIssueFeeEnabled.get() ? castCost : 0;
 		return quote.rewardDurationTicks() == rewardDurationTicks(quote.durationTicks())
 				&& quote.castCostUnits() == castCost && quote.issueCostUnits() == issueCost;
@@ -381,7 +380,7 @@ public final class CertificationService {
 
 	private static void returnConsumedDraft(ServerPlayer player, @Nullable ItemStack stack) {
 		if (stack != null && !stack.isEmpty()) {
-			player.getInventory().placeItemBackInInventory(stack);
+			PendingRewardStorage.returnToPlayer(player, UUID.randomUUID(), stack);
 		}
 	}
 
@@ -400,7 +399,7 @@ public final class CertificationService {
 			java.util.Set<vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellCapability> extraAllowed) {
 		SpellAnalysisLimits configured = SpellAnalysisLimits.certification();
 		// A health-plan quote is a finite trial. Project recurring work over the
-		// break-chain duration, while keeping the configured window for explicit
+		// successful path duration, while keeping the configured window for explicit
 		// no-timeout plans and legacy definitions without a health declaration.
 		long projectionWindow = plan.totalDurationTicks() > 0
 				? Math.min(configured.certificationWindowTicks(), plan.totalDurationTicks())

@@ -3,9 +3,11 @@ package vibe.liteming.gensokyodanmaku.content.spell.certification;
 
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
 import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellHealthPlan;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellCardType;
 import vibe.liteming.gensokyodanmaku.content.spell.payment.PaymentReceipt;
-import vibe.liteming.gensokyodanmaku.content.spell.payment.PaymentResult;
-import vibe.liteming.gensokyodanmaku.content.spell.payment.SpellCostContext;
+import vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability;
+import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
+import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
 import vibe.liteming.gensokyodanmaku.content.spell.payment.SpellPaymentRouter;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellRuntime;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellMovementDirective;
@@ -48,23 +50,60 @@ public class CertificationController {
 	private CertificationState state = CertificationState.DEPOSIT_PAID;
 	private int countdown;
 	private int elapsedTicks;
+	private boolean survivedLastSegment;
 	private int successTicks;
 	private int activeThreatTicks;
 	@Nullable private CertificationFailReason failReason;
 	private @Nullable PaymentReceipt startReceipt;
-	private boolean combatForcedByCertification;
+	private boolean combatOwnedByCertification;
+	private boolean issuing;
+	@Nullable private String snapshotHash;
+	private final UUID draftReturnId = UUID.randomUUID();
 	/** The draft card consumed at trial start; returned (same path as the reward) when the trial fails. */
 	@Nullable private ItemStack consumedDraft;
 	/** Floating spell-card display following the (invisible) certification enemy. */
-	@Nullable private net.minecraft.world.entity.item.ItemEntity displayItem;
+	@Nullable private CertifiedSpellRewardService.SpellDisplayItem displayItem;
 
 	public void setStartReceipt(PaymentReceipt receipt) {
 		this.startReceipt = receipt;
 	}
 
+	public void setSnapshotHash(@Nullable String photoHash) {
+		if (photoHash == null || photoHash.isBlank()) return;
+		this.snapshotHash = photoHash;
+		if (consumedDraft != null && !consumedDraft.isEmpty()) {
+			DynamicSpellItem.setCardFaceHash(consumedDraft, photoHash);
+			DynamicSpellItem.setCardFaceRefreshRequired(consumedDraft, false);
+		}
+		if (displayItem != null && !displayItem.isRemoved()) {
+			ItemStack current = displayItem.getSlot(0).get().copy();
+			if (!current.isEmpty()) {
+				DynamicSpellItem.setCardFaceHash(current, photoHash);
+				displayItem.getSlot(0).set(current);
+			}
+		}
+	}
+
+	@Nullable
+	public String snapshotHash() {
+		return snapshotHash;
+	}
+
 	/** The draft card consumed at trial start; returned on failure. */
 	public void setConsumedDraft(ItemStack draft) {
 		this.consumedDraft = draft.copy();
+		String existing = DynamicSpellItem.getCardFaceHash(consumedDraft);
+		if (existing != null && !existing.isBlank()) {
+			if (this.snapshotHash == null) this.snapshotHash = existing;
+		} else {
+			DynamicSpellItem.setCardFaceHash(consumedDraft, definitionHash);
+		}
+	}
+
+	void copyDraftArtworkTo(ItemStack stack) {
+		if (snapshotHash != null && !snapshotHash.isBlank()) {
+			DynamicSpellItem.setCardFaceHash(stack, snapshotHash);
+		}
 	}
 	@Nullable private Vec3 lastPlayerPos;
 	private long lastSyncTick = -1;
@@ -89,6 +128,10 @@ public class CertificationController {
 
 	public CertificationState state() {
 		return state;
+	}
+
+	public boolean occupiesCombat() {
+		return state == CertificationState.PREPARE || state == CertificationState.ACTIVE;
 	}
 
 	public boolean isActive() {
@@ -174,6 +217,7 @@ public class CertificationController {
 	// ------------------------------------------------------------ lifecycle
 
 	public void beginPrepare() {
+		if (state != CertificationState.DEPOSIT_PAID) return;
 		state = CertificationState.PREPARE;
 		countdown = YHModConfig.COMMON.certificationCountdownTicks.get();
 		bossEvent.addPlayer(author);
@@ -181,8 +225,10 @@ public class CertificationController {
 		// the author becomes the enemy's target so spell aim (AimMode.Target) works,
 		// and enters STG combat state so the battle circle / resources display (D3/D4)
 		entity.targets.add(author);
-		vibe.liteming.gensokyodanmaku.compat.stg.YHStgApi.setDanmakuCombat(author, true);
-		combatForcedByCertification = true;
+		var cap = GrazeCapability.HOLDER.get(author);
+		combatOwnedByCertification = true;
+		cap.setCertificationCombat(true);
+		cap.sync();
 		// the floating spell card: the consumed draft (or a blank card) hovers at
 		// the enemy's spot — the only visible representation of the enemy
 		if (!(entity.level() instanceof net.minecraft.server.level.ServerLevel level)) {
@@ -194,9 +240,14 @@ public class CertificationController {
 		ItemStack shown = consumedDraft != null && !consumedDraft.isEmpty()
 				? consumedDraft.copy()
 				: new ItemStack(vibe.liteming.gensokyodanmaku.init.registrate.YHDanmaku.DYNAMIC_SPELL.get());
+		String faceHash = snapshotHash != null && !snapshotHash.isBlank() ? snapshotHash : definitionHash;
+		DynamicSpellItem.setCardFaceHash(shown, faceHash);
 		displayItem = new vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellRewardService.SpellDisplayItem(
 				level, entity.getX(), entity.getY() + 0.5, entity.getZ(), shown);
-		level.addFreshEntity(displayItem);
+		if (!level.addFreshEntity(displayItem) || displayItem == null || displayItem.isRemoved()) {
+			fail(entity, CertificationFailReason.SYSTEM_ERROR);
+			return;
+		}
 		logState("begin prepare");
 		author.displayClientMessage(vibe.liteming.gensokyodanmaku.init.data.YHLangData.CERT_PREPARE.get(countdown / 20), false);
 		syncState();
@@ -248,9 +299,16 @@ public class CertificationController {
 			fail(e, CertificationFailReason.EXITED);
 			return;
 		}
-		if (countdown-- <= 0) {
+		if (CertificationService.inRealBattle(author)) {
+			fail(e, CertificationFailReason.OTHER_BATTLE);
+			return;
+		}
+		if (--countdown <= 0) {
+			vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer.clearActiveSpellCards(author);
 			state = CertificationState.ACTIVE;
-			elapsedTicks = 0;
+			// aiStep runs the first spell tick immediately after this transition.
+			elapsedTicks = 1;
+			survivedLastSegment = false;
 			activeThreatTicks = 0;
 			lastPlayerPos = author.position();
 			// fresh runtime: spell loops are restarted by the controller (D6/D5)
@@ -283,26 +341,29 @@ public class CertificationController {
 			}
 		}
 		lastPlayerPos = author.position();
-		if (vibe.liteming.gensokyodanmaku.content.capability.GrazeCapability.HOLDER.get(author)
-				.hasYoukaiSessionOtherThan(e.getUUID())) {
+		if (CertificationService.inRealBattle(author)) {
 			// another boss battle entered mid-certification (D15)
 			fail(e, CertificationFailReason.OTHER_BATTLE);
 			return;
 		}
+		// controller.tick() runs before SpellCertificationEntity ticks the runtime and danmaku.
+		// Checking completion before advancing elapsedTicks guarantees the final tick's runtime
+		// timeout callback and projectile contacts both settle first.
+		if (quote.durationTicks() > 0 && elapsedTicks >= quote.durationTicks()) {
+			if (!timeoutCompletes) fail(e, CertificationFailReason.TIMEOUT);
+			else if (survivedLastSegment || !requiresFinalTimeout()) success(e);
+			else fail(e, CertificationFailReason.SYSTEM_ERROR);
+			return;
+		}
 		if (e.spellRuntime == null || e.spellRuntime.isFinished()) {
 			// spell naturally ended: restart it for the remaining certification time (§5.4)
-			e.setSpellRuntime(new SpellRuntime(definition));
+			e.setSpellRuntime(new SpellRuntime(definition, healthPlan::resolve, healthPlan));
 		}
 		if (e.getDanmakuHolder() != null && e.getDanmakuHolder().activeProjectileCount() > 0) {
 			activeThreatTicks++;
 		}
 		elapsedTicks++;
-		// Operator no-hit tests complete by surviving the whole duration. Normal
-		// certification and tests with break health still require a break in time.
-		if (quote.durationTicks() > 0 && elapsedTicks >= quote.durationTicks()) {
-			if (timeoutCompletes) success(e);
-			else fail(e, CertificationFailReason.TIMEOUT);
-		} else if ((elapsedTicks & 63) == 0) {
+		if ((elapsedTicks & 63) == 0) {
 			logState("tick");
 		}
 	}
@@ -312,12 +373,12 @@ public class CertificationController {
 		// the presentation reaches PRONE leaves observers with a truncated defeat.
 		successTicks++;
 		if (e.defeatPresentationComplete()) {
-			cleanup(e, true);
+			cleanup(e);
 		}
 	}
 
 	private void tickTerminal(SpellCertificationEntity e) {
-		cleanup(e, false);
+		cleanup(e);
 	}
 
 	// ------------------------------------------------------------ transitions
@@ -336,14 +397,38 @@ public class CertificationController {
 	public void onSpellBroken() {
 		if (state != CertificationState.ACTIVE) return;
 		if (timeoutCompletes) return;
-		success(entity);
+		if (atLastSegment() || !SpellHealthPlan.hasHealthDeclaration(definition)) success(entity);
+		else onTransitionFailed();
 	}
 
-	/** Any declared segment timeout fails certification, regardless of its boss transition target. */
+	private boolean atLastSegment() {
+		var runtime = entity.spellRuntime;
+		var chain = healthPlan.breakChain();
+		var last = chain.get(chain.size() - 1);
+		return runtime != null && last.spellId().equals(runtime.getDefinition().id)
+				&& last.phaseId().equals(runtime.getCurrentPhaseId());
+	}
+
+	private boolean requiresFinalTimeout() {
+		return definition.itemForm.cardType() == SpellCardType.TIMEOUT_SPELL
+				&& SpellHealthPlan.hasHealthDeclaration(definition);
+	}
+
+	public void onTransitionFailed() {
+		if (isActive()) fail(entity, CertificationFailReason.SYSTEM_ERROR);
+	}
+
 	public void onSpellTimeout() {
-		if (state != CertificationState.ACTIVE) return;
-		if (timeoutCompletes) success(entity);
-		else fail(entity, CertificationFailReason.TIMEOUT);
+		if (!isActive()) return;
+		if (!timeoutCompletes) {
+			fail(entity, CertificationFailReason.TIMEOUT);
+		} else if (requiresFinalTimeout()) {
+			if (atLastSegment() && entity.spellRuntime.getTotalTick() == quote.durationTicks()) {
+				survivedLastSegment = true;
+			} else {
+				onTransitionFailed();
+			}
+		}
 	}
 
 	/** Player cast a different spell card mid-trial: no-bomb/no-hit forbids it. */
@@ -359,45 +444,50 @@ public class CertificationController {
 	}
 
 	public void abort() {
-		if (state == CertificationState.SUCCESS || state == CertificationState.FAILED
-				|| state == CertificationState.ABORTED || state == CertificationState.SYSTEM_ERROR) {
-			return;
-		}
-		failReason = CertificationFailReason.ABORTED;
-		state = CertificationState.ABORTED;
-		syncState();
+		fail(entity, CertificationFailReason.ABORTED);
 	}
 
-	/** Entity removal (e.g. /kill, chunk unload, server stop) mid-flight: refund and
-	 * clean up without leaking danmaku (design doc §7 unified cleanup). */
+	public void onDisconnect() {
+		fail(entity, CertificationFailReason.DISCONNECT);
+		cleanup(entity);
+	}
+
+	/** Removal can arrive before a terminal tick, including during an event callback. */
 	public void abortIfUnfinished() {
-		if (state == CertificationState.SUCCESS || state == CertificationState.FAILED
-				|| state == CertificationState.ABORTED || state == CertificationState.SYSTEM_ERROR) {
-			return;
+		try {
+			fail(entity, CertificationFailReason.SYSTEM_ERROR);
+		} finally {
+			hideBossBar();
+			CertificationManager.INSTANCE.remove(authorId, this);
 		}
-		failReason = CertificationFailReason.SYSTEM_ERROR;
-		state = CertificationState.SYSTEM_ERROR;
-		hideBossBar();
-		// Removal can happen before the normal terminal tick. Run the same
-		// resource/entity cleanup here so /kill and unload cannot leak projectiles,
-		// the display item, or the consumed draft card.
-		entity.eraseAllDanmaku(null);
-		if (entity.getDanmakuHolder() != null) entity.getDanmakuHolder().clearSentQueue();
-		removeDisplayItem();
-		returnDraft(entity);
-		// Must restore forced danmaku combat here too: the player would otherwise
-		// be stuck in D15 (certification start always rejected) after the enemy
-		// entity is killed or unloaded mid-trial.
-		restoreCombatState();
-		refund();
-		CertificationManager.INSTANCE.remove(authorId, this);
+	}
+
+	void onIssueFailed() {
+		fail(entity, CertificationFailReason.SYSTEM_ERROR);
 	}
 
 	private void success(SpellCertificationEntity e) {
+		if (!isActive() || issuing) return;
+		issuing = true;
+		CertifiedSpellRewardService.Issue issued = null;
+		try {
+			issued = CertifiedSpellRewardService.issue(e);
+		} catch (RuntimeException ex) {
+			GensokyoDanmaku.LOGGER.error("Failed to issue certified reward", ex);
+		} finally {
+			issuing = false;
+		}
+		if (issued == null) {
+			onIssueFailed();
+			return;
+		}
+		consumedDraft = null;
+		startReceipt = null;
 		state = CertificationState.SUCCESS;
+		CertifiedSpellRewardService.showReward(e, author, issued.id(), issued.stack());
 		successTicks = 0;
 		e.eraseAllDanmaku(null);
-		e.getDanmakuHolder().clearSentQueue();
+		if (e.getDanmakuHolder() != null) e.getDanmakuHolder().clearSentQueue();
 		// the floating draft display is replaced by the actual reward item
 		removeDisplayItem();
 		// the broken spell card plays the defeat animation: beaten for exactly
@@ -410,16 +500,6 @@ public class CertificationController {
 		postCertificationEvent();
 		author.displayClientMessage(vibe.liteming.gensokyodanmaku.init.data.YHLangData.CERT_SUCCESS.get(), false);
 		syncState();
-		try {
-			if (!CertifiedSpellRewardService.issue(e)) {
-				// Issuance fees are paid at the success boundary. If the player
-				// disconnected or cannot pay, return the consumed draft instead of
-				// creating an unbacked pending reward.
-				returnDraft(e);
-			}
-		} catch (Exception ex) {
-			vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku.LOGGER.error("Failed to issue certified reward", ex);
-		}
 	}
 
 	private void postCertificationEvent() {
@@ -428,31 +508,32 @@ public class CertificationController {
 				author, state, definitionHash, failReason == null ? "" : failReason.id());
 	}
 
+	private boolean isTerminal() {
+		return state == CertificationState.SUCCESS || state == CertificationState.FAILED
+				|| state == CertificationState.ABORTED || state == CertificationState.SYSTEM_ERROR;
+	}
+
 	private void fail(SpellCertificationEntity e, CertificationFailReason reason) {
-		if (state == CertificationState.SUCCESS || state == CertificationState.FAILED
-				|| state == CertificationState.ABORTED || state == CertificationState.SYSTEM_ERROR) {
-			return;
-		}
+		if (isTerminal()) return;
 		failReason = reason;
-		state = reason == CertificationFailReason.SYSTEM_ERROR
-				|| reason == CertificationFailReason.RUNTIME_LIMIT
-				? CertificationState.SYSTEM_ERROR : CertificationState.FAILED;
-		// A No-Hit contact is a lost battle: run the full danmaku defeat flow
-		// (resource reset, weak, beaten animation, Defeat event) instead of a
-		// quiet combat-state restore.
-		if (reason == CertificationFailReason.HIT) {
-			defeatPlayer();
-		} else {
-			restoreCombatState();
+		// Publish the terminal state before any refund, removal or script can re-enter.
+		state = switch (reason) {
+			case SYSTEM_ERROR, RUNTIME_LIMIT -> CertificationState.SYSTEM_ERROR;
+			case ABORTED -> CertificationState.ABORTED;
+			default -> CertificationState.FAILED;
+		};
+		try {
+			// Defeat resets STG resources. Credit the receipt only after that reset.
+			if (reason == CertificationFailReason.HIT) defeatPlayer();
+			else restoreCombatState();
+		} finally {
+			refund();
+			returnDraft(e);
 		}
 		logState("fail " + reason.id());
-		refund();
 		e.eraseAllDanmaku(null);
-		e.getDanmakuHolder().clearSentQueue();
-		// a failed trial returns the consumed draft card along the same path as
-		// the reward (glowing, weightless, owner-locked at the enemy spot)
+		if (e.getDanmakuHolder() != null) e.getDanmakuHolder().clearSentQueue();
 		removeDisplayItem();
-		returnDraft(e);
 		postCertificationEvent();
 		author.displayClientMessage(vibe.liteming.gensokyodanmaku.init.data.YHLangData.CERT_FAIL.get(reason.displayName()), false);
 		syncState();
@@ -460,52 +541,40 @@ public class CertificationController {
 
 	/** HIT failure: full danmaku battle defeat flow (design doc §5.6). */
 	private void defeatPlayer() {
-		combatForcedByCertification = false;
+		combatOwnedByCertification = false;
 		entity.targets.remove(author.getUUID());
 		vibe.liteming.gensokyodanmaku.compat.stg.YHStgApi.defeat(author);
 	}
 
-	/**
-	 * Return the consumed draft card as a floating, glowing, owner-locked item
-	 * at the certification enemy's spot (same path as the certified reward).
-	 */
 	private void returnDraft(SpellCertificationEntity e) {
-		if (consumedDraft == null || consumedDraft.isEmpty()) {
-			return;
-		}
-		ItemStack stack = consumedDraft;
+		ItemStack draft = consumedDraft;
+		if (draft == null) return;
+		// Showing the reward can synchronously disconnect the author and re-enter cleanup.
 		consumedDraft = null;
-		if (!(e.level() instanceof net.minecraft.server.level.ServerLevel level)) {
-			return;
+		if (!CertifiedSpellRewardService.returnDraft(e, author, draftReturnId, draft)) {
+			consumedDraft = draft;
 		}
-		var item = new vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellRewardService.CertifiedRewardItem(
-				level, e.getX(), e.getY() + 0.5, e.getZ(), stack, authorId);
-		item.setNoGravity(true);
-		item.setGlowingTag(true);
-		item.setInvulnerable(true);
-		item.setDeltaMovement(0, 0, 0);
-		item.setPickUpDelay(0);
-		level.addFreshEntity(item);
 	}
 
 	private void restoreCombatState() {
-		if (combatForcedByCertification) {
-			combatForcedByCertification = false;
-			vibe.liteming.gensokyodanmaku.compat.stg.YHStgApi.setDanmakuCombat(author, false);
+		if (combatOwnedByCertification) {
+			combatOwnedByCertification = false;
+			var cap = GrazeCapability.HOLDER.get(author);
+			cap.setCertificationCombat(false);
+			cap.sync();
 		}
 		entity.targets.remove(author.getUUID());
 	}
 
 	private void refund() {
 		if (startReceipt == null) return;
-		long amount = startReceipt.amount();
-		if (!failReason.fullRefund()) {
-			double ratio = YHModConfig.COMMON.certificationRefundOnFailure.get();
-			amount = (long) (amount * ratio);
-		}
+		PaymentReceipt receipt = startReceipt;
+		startReceipt = null;
+		long amount = failReason.fullRefund() ? receipt.amount() : quote.failureRefund(receipt.amount());
 		if (amount > 0) {
-			SpellPaymentRouter.refund(author, new PaymentReceipt(startReceipt.provider(),
-					SpellCostContext.CERTIFICATION_START, amount));
+			// Keep the provider's original transaction identity even for a partial refund.
+			SpellPaymentRouter.refund(author, amount == receipt.amount() ? receipt
+					: new PaymentReceipt(receipt.receiptId(), receipt.provider(), receipt.context(), amount, receipt.payload()));
 		}
 	}
 
@@ -517,16 +586,14 @@ public class CertificationController {
 		return author.level() == entity.level();
 	}
 
-	private void cleanup(SpellCertificationEntity e, boolean success) {
+	private void cleanup(SpellCertificationEntity e) {
 		if (e.isRemoved()) return;
 		hideBossBar();
 		restoreCombatState();
 		logState("cleanup");
 		removeDisplayItem();
-		if (!success && startReceipt != null && failReason != null && failReason.fullRefund()) {
-			// refund already handled in fail(); guard against double refund
-			startReceipt = null;
-		}
+		returnDraft(e);
+		if (consumedDraft != null) return;
 		e.eraseAllDanmaku(null);
 		if (e.getDanmakuHolder() != null) e.getDanmakuHolder().clearSentQueue();
 		CertificationManager.INSTANCE.remove(authorId, this);

@@ -47,7 +47,7 @@ public class SpellCardItemRenderer extends BlockEntityWithoutLevelRenderer {
 
 	private void renderCard(ItemStack stack, ItemDisplayContext transformType,
 			PoseStack poseStack, MultiBufferSource buffer, boolean applyItemTransform, float alpha) {
-		String hash = CertifiedSpellValidator.getCertifiedHash(stack);
+		String hash = DynamicSpellItem.getCardFaceHash(stack);
 		ResourceLocation textureLoc = hash != null && !hash.isBlank()
 				? SpellCardTextureCache.getOrRequestCertified(hash)
 				: null;

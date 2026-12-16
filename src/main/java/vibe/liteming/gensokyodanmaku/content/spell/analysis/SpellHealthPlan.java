@@ -7,6 +7,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.BurstAction;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProviders;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.PhaseDefinition;
+import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellCardType;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.SpellDefinition;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.resources.ResourceLocation;
@@ -23,10 +24,8 @@ import java.util.function.Function;
 /**
  * A finite, server-authoritative plan for boss spell-card health segments.
  *
- * <p>The break edge is the certification path: its health and duration are
- * summed into the preview. A timeout is a failed certification attempt, but
- * its edge is still checked so an invalid boss graph cannot hide a cycle or a
- * missing definition.</p>
+ * Both edges must be valid. The quoted path follows breaks for normal cards and
+ * timeouts for survival cards. The historical breakChain accessor exposes this path.
  */
 public record SpellHealthPlan(List<Segment> breakChain, int totalHealth, int totalDurationTicks,
 		Map<ResourceLocation, SpellDefinition> definitions) {
@@ -104,6 +103,17 @@ public record SpellHealthPlan(List<Segment> breakChain, int totalHealth, int tot
 	/** Analyzes a definition that is expected to declare a finite health plan. */
 	public static SpellHealthPlan analyze(SpellDefinition root,
 			Function<ResourceLocation, SpellDefinition> resolver) {
+		return analyze(root, resolver, false);
+	}
+
+	/** Only for validating already-issued v1 certificates against their original quote. */
+	public static SpellHealthPlan analyzeLegacyBundle(SpellDefinition root,
+			Function<ResourceLocation, SpellDefinition> resolver) {
+		return analyze(root, resolver, true);
+	}
+
+	private static SpellHealthPlan analyze(SpellDefinition root,
+			Function<ResourceLocation, SpellDefinition> resolver, boolean legacy) {
 		if (root == null || root.id == null) {
 			throw invalid("health plan root definition is missing");
 		}
@@ -133,6 +143,7 @@ public record SpellHealthPlan(List<Segment> breakChain, int totalHealth, int tot
 			expanded = definitions.size() != definitionCount || visited.size() != visitedCount;
 		} while (expanded);
 
+		boolean survival = !legacy && root.itemForm.cardType() == SpellCardType.TIMEOUT_SPELL;
 		List<Segment> chain = new ArrayList<>();
 		Set<Node> chainVisited = new HashSet<>();
 		Node current = start;
@@ -140,11 +151,14 @@ public record SpellHealthPlan(List<Segment> breakChain, int totalHealth, int tot
 		long duration = 0;
 		while (current != null) {
 			if (!chainVisited.add(current)) {
-				throw invalid("spell-health break chain contains a cycle at " + current.phaseId());
+				throw invalid("spell-health success path contains a cycle at " + current.phaseId());
 			}
 			Segment segment = nodes.get(current);
 			if (segment == null) {
 				throw invalid("spell-health plan is incomplete at " + current.phaseId());
+			}
+			if (survival && segment.durationTicks() <= 0) {
+				throw invalid("timeout spell needs a positive duration at " + current.phaseId());
 			}
 			chain.add(segment);
 			health = saturatedAdd(health, segment.health());
@@ -152,10 +166,10 @@ public record SpellHealthPlan(List<Segment> breakChain, int totalHealth, int tot
 			if (chain.size() > MAX_SEGMENTS) {
 				throw invalid("spell-health plan exceeds " + MAX_SEGMENTS + " segments");
 			}
-			current = nodeOf(segment.onBreak());
+			current = nodeOf(survival ? segment.onTimeout() : segment.onBreak());
 		}
 		if (duration > 1200) {
-			throw invalid("total break-chain duration must be in [0, 1200] ticks");
+			throw invalid("total successful path duration must be in [0, 1200] ticks");
 		}
 		return new SpellHealthPlan(chain, toInt(health), toInt(duration), definitions);
 	}

@@ -104,6 +104,10 @@ public class GeneralEventHandlers {
 		if (event.getEntity() instanceof ServerPlayer player) {
 			ClassicControlService.reset(player);
 			CustomSpellCircleStorage.syncAllToPlayer(player);
+			// Pre-migration pickups were never acknowledged on this branch. Only an admin can verify those.
+			while (vibe.liteming.gensokyodanmaku.content.spell.certification.PendingRewardStorage.claimNext(player, false)
+					== vibe.liteming.gensokyodanmaku.content.spell.certification.PendingRewardStorage.Result.DELIVERED) {
+			}
 		}
 	}
 
@@ -114,6 +118,10 @@ public class GeneralEventHandlers {
 
 	@SubscribeEvent
 	public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
+		if (event.getEntity() instanceof ServerPlayer sp) {
+			var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE.getActiveTrial(sp);
+			if (trial != null) trial.onDisconnect();
+		}
 		clearPlayerSpells(event.getEntity());
 	}
 

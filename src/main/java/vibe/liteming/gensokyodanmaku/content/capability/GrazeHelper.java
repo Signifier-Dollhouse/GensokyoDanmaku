@@ -1,8 +1,10 @@
 package vibe.liteming.gensokyodanmaku.content.capability;
 
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.DynamicSpellItem;
+import vibe.liteming.gensokyodanmaku.content.spell.certification.CertifiedSpellValidator;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.ISpellItem;
 import vibe.liteming.gensokyodanmaku.content.item.danmaku.SpellItemCost;
+import vibe.liteming.gensokyodanmaku.content.spell.payment.SpellCostContext;
 import vibe.liteming.gensokyodanmaku.compat.curios.CuriosSpellCards;
 import java.util.function.Predicate;
 import vibe.liteming.gensokyodanmaku.content.spell.item.SpellContainer;
@@ -212,7 +214,7 @@ public final class GrazeHelper {
 		}
 		var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE
 				.getActiveTrial(sp);
-		if (trial != null && trial.isActive()) {
+		if (trial != null && trial.occupiesCombat()) {
 			return false;
 		}
 		var cap = GrazeCapability.HOLDER.get(sp);
@@ -340,6 +342,8 @@ public final class GrazeHelper {
 	}
 
 	public static String spellCardKey(ItemStack stack) {
+		String certificateId = CertifiedSpellValidator.getCertificateId(stack);
+		if (certificateId != null) return "certificate:" + certificateId;
 		if (stack.getItem() instanceof DynamicSpellItem) {
 			var spellId = DynamicSpellItem.getSpellId(stack);
 			if (spellId != null) return "spell:" + spellId;
@@ -366,8 +370,8 @@ public final class GrazeHelper {
 		if (forbidDanmaku(player)) return true;
 		if (player instanceof ServerPlayer sp) {
 			var trial = vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE.getActiveTrial(sp);
-			if (trial != null && trial.isActive()) {
-				trial.onPlayerCastsOtherSpell();
+			if (trial != null && trial.occupiesCombat()) {
+				if (trial.isActive()) trial.onPlayerCastsOtherSpell();
 				return true;
 			}
 		}
@@ -381,16 +385,39 @@ public final class GrazeHelper {
 
 	@Nullable
 	public static LivingEntity resolveSpellTarget(Player player) {
+		var aim = selectSpellTarget(player);
+		aim.beginSession(player, false);
+		return aim.target();
+	}
+
+	/** Selecting a target must not start combat until the proxy actually joins the world. */
+	public record SpellAim(@Nullable LivingEntity target, boolean startSession) {
+		/** Quote the first targeted cast without publishing a session before payment. */
+		public SpellCostContext paymentContext(ServerPlayer player) {
+			if (GrazeCapability.HOLDER.get(player).isInDanmakuCombat()) return SpellCostContext.SPELL_CAST_STG;
+			if (!startSession || target == null || !canReceiveDanmaku(player)) return SpellCostContext.SPELL_CAST_NON_STG;
+			boolean entering = target instanceof Player opponent
+					? canReceiveDanmaku(opponent) && (!isManualCombatMode() || hasSpellCard(player))
+					: (target instanceof IYoukaiEntity || target instanceof SpellRuntimeHost) && !isManualCombatMode();
+			return entering ? SpellCostContext.SPELL_CAST_STG : SpellCostContext.SPELL_CAST_NON_STG;
+		}
+
+		public void beginSession(Player player, boolean nonSpell) {
+			if (startSession && target != null) addSession(player, target);
+		}
+	}
+
+	public static SpellAim selectSpellTarget(Player player) {
 		LivingEntity target = dev.xkmc.l2library.content.raytrace.RayTraceUtil.serverGetTarget(player);
 		if (isValidPlayerSpellTarget(player, target)) {
-			addSession(player, target);
-			return target;
+			return new SpellAim(target, true);
 		}
 		target = getTarget(player);
-		return isValidPlayerSpellTarget(player, target) ? target : null;
+		return new SpellAim(isValidPlayerSpellTarget(player, target) ? target : null, false);
 	}
 
 	public static boolean isValidPlayerSpellTarget(Player player, @Nullable LivingEntity target) {
+		if (vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationContactGateway.blocksContact(player, target)) return false;
 		if (target == null || target == player || !target.isAlive() || target.level() != player.level()
 				|| player.isAlliedTo(target) || target instanceof DanmakuHostProxy) return false;
 		if (target instanceof ShooterEntity shooter) {
@@ -420,8 +447,11 @@ public final class GrazeHelper {
 		if (attacker.level().isClientSide()) return;
 		if (attacker == opponent || attacker.level() != opponent.level() || attacker.isAlliedTo(opponent)) return;
 		if (!canReceiveDanmaku(attacker) || !canReceiveDanmaku(opponent)) return;
+		if (vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE.isOccupyingCombat(attacker)
+				|| vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager.INSTANCE.isOccupyingCombat(opponent)) return;
 		var atkCap = GrazeCapability.HOLDER.get(attacker);
 		var defCap = GrazeCapability.HOLDER.get(opponent);
+		if (atkCap.isCertificationCombat() || defCap.isCertificationCombat()) return;
 		if (isManualCombatMode()) {
 			if (!atkCap.isForcedDanmakuCombat() && !hasSpellCard(attacker)) return;
 			if (!atkCap.isForcedDanmakuCombat()) atkCap.setForcedDanmakuCombat(true, false);

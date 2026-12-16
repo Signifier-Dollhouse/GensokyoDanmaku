@@ -11,9 +11,9 @@ SOURCES = {
 public class Minecraft {static final Minecraft INSTANCE=new Minecraft();
 public static Minecraft getInstance(){return INSTANCE;} public Player player=new Player();
 public static class Player {public int tickCount=12; public void displayClientMessage(Object c,boolean b){}}}''',
-    'net/minecraft/network/chat/Component.java': 'package net.minecraft.network.chat; public class Component {public static Component translatable(String s){return new Component();}}',
+    'net/minecraft/network/chat/Component.java': 'package net.minecraft.network.chat; public class Component {public static Component translatable(String s,Object... args){return new Component();}}',
     'org/jetbrains/annotations/Nullable.java': 'package org.jetbrains.annotations; public @interface Nullable {}',
-    PREFIX+'network/CertificationQuoteToClient.java': 'package vibe.liteming.gensokyodanmaku.content.spell.certification.network; public class CertificationQuoteToClient {}',
+    PREFIX+'network/CertificationQuoteToClient.java': 'package vibe.liteming.gensokyodanmaku.content.spell.certification.network; public record CertificationQuoteToClient(String spellId,long requestId) {}',
     'CheckCertification.java': '''import net.minecraft.Util;
 import vibe.liteming.gensokyodanmaku.content.spell.certification.network.*;
 public class CheckCertification {
@@ -35,10 +35,36 @@ int[] segments={3,7};CertificationClientHandler.acceptState(4,"ACTIVE",1,20,10,9
 segments[0]=99;var cached=CertificationClientHandler.getState(4);
 check(cached.healthSegments()[0]==3,"caller changed cached health segments");
 cached.healthSegments()[0]=99;check(cached.healthSegments()[0]==3,"accessor leaked segments");
-CertificationClientHandler.acceptQuote(new CertificationQuoteToClient());CertificationClientHandler.clear();
+long first=CertificationClientHandler.beginQuoteRequest("gd:first");
+var initial=new CertificationQuoteToClient("gd:first",first);
+CertificationClientHandler.acceptQuote(initial);
+check(CertificationClientHandler.getPendingQuote()==initial,"matching quote lost");
+long retry=CertificationClientHandler.beginQuoteRequest("gd:first");
+check(CertificationClientHandler.getPendingQuote()==null,"retry retained a usable old price");
+CertificationClientHandler.acceptQuote(initial);
+CertificationClientHandler.acceptQuote(new CertificationQuoteToClient("gd:other",retry));
+CertificationClientHandler.rejectQuote("gd:first",first,"late");
+check(CertificationClientHandler.getQuoteError()==null,"late error invalidated the retry");
+check(CertificationClientHandler.getPendingQuote()==null,"late or wrong-card quote accepted");
+var latest=new CertificationQuoteToClient("gd:first",retry);
+CertificationClientHandler.acceptQuote(latest);
+CertificationClientHandler.acceptQuote(initial);
+check(CertificationClientHandler.getPendingQuote()==latest,"stale reply replaced the latest quote");
+long closed=CertificationClientHandler.beginQuoteRequest("gd:other");
+CertificationClientHandler.clearPendingQuote();
+CertificationClientHandler.acceptQuote(new CertificationQuoteToClient("gd:other",closed));
+check(CertificationClientHandler.getPendingQuote()==null,"close retained an in-flight quote");
+long rejected=CertificationClientHandler.beginQuoteRequest("gd:other");
+CertificationClientHandler.rejectQuote("gd:other",rejected,"missing_draft");
+CertificationClientHandler.acceptQuote(new CertificationQuoteToClient("gd:other",rejected));
+check(CertificationClientHandler.getQuoteError()!=null&&CertificationClientHandler.getPendingQuote()==null,"failed quote became usable");
+long logout=CertificationClientHandler.beginQuoteRequest("gd:first");
+check(CertificationClientHandler.getQuoteError()==null,"retry retained error");
+CertificationClientHandler.clear();
+CertificationClientHandler.acceptQuote(new CertificationQuoteToClient("gd:first",logout));
 check(CertificationClientHandler.getState(4)==null&&CertificationClientHandler.getMyState()==null&&CertificationClientHandler.getPendingQuote()==null&&CertificationClientHandler.getReceivedTick(4)==0,"logout left cached state");
 check(!CertificationClientHandler.shouldShowSuccess()&&!CertificationClientHandler.shouldShowFailure(),"logout left terminal window");
-System.out.println("PASS: certification transition timing, trial identity, segment ownership and session reset");
+System.out.println("PASS: certification quote correlation, retry/close, transition timing, trial identity, segment ownership and session reset");
 }}''',
 }
 

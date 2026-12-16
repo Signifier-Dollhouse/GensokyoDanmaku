@@ -42,14 +42,40 @@ public final class CertificationClientHandler {
 	private static final Map<Integer, Integer> RECEIVED_TICKS = new HashMap<>();
 	@Nullable private static ClientTrialState myState;
 	@Nullable private static CertificationQuoteToClient pendingQuote;
+	@Nullable private static String requestedSpell;
+	@Nullable private static Component quoteError;
+	private static long requestId;
 	private static final long TERMINAL_DISPLAY_MILLIS = 5_000;
 	private static long successDisplayUntil;
 	private static long failureDisplayUntil;
 
 	private CertificationClientHandler() {}
 
+	public static long beginQuoteRequest(String spellId) {
+		clearPendingQuote();
+		requestedSpell = spellId;
+		return ++requestId;
+	}
+
+	private static boolean awaiting(String spellId, long id) {
+		return requestedSpell != null && requestedSpell.equals(spellId) && id == requestId;
+	}
+
 	public static void acceptQuote(CertificationQuoteToClient quote) {
+		if (!awaiting(quote.spellId(), quote.requestId())) return;
+		requestedSpell = null;
 		pendingQuote = quote;
+	}
+
+	public static void rejectQuote(String spellId, long id, String reasonKey) {
+		if (!awaiting(spellId, id)) return;
+		requestedSpell = null;
+		quoteError = Component.translatable("youkaishomecoming.cert.quote_fail", Component.translatable(reasonKey));
+	}
+
+	@Nullable
+	public static Component getQuoteError() {
+		return quoteError;
 	}
 
 	@Nullable
@@ -58,6 +84,8 @@ public final class CertificationClientHandler {
 	}
 
 	public static void clearPendingQuote() {
+		requestedSpell = null;
+		quoteError = null;
 		pendingQuote = null;
 	}
 
@@ -135,6 +163,6 @@ public final class CertificationClientHandler {
 		successDisplayUntil = 0;
 		failureDisplayUntil = 0;
 		myState = null;
-		pendingQuote = null;
+		clearPendingQuote();
 	}
 }

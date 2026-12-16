@@ -24,34 +24,39 @@ public final class CertificationQuoteRequestHandler {
 	private CertificationQuoteRequestHandler() {
 	}
 
-	public static void accept(ServerPlayer player, String spellId) {
+	public static void accept(ServerPlayer player, String spellId, long requestId) {
+		CertificationManager.INSTANCE.clearQuote(player.getUUID());
 		try {
 			if (spellId == null || spellId.isEmpty()) {
-				player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(YHLangData.CERT_QUOTE_MISSING_SPELL_ID.get()), false);
+				reject(player, "", requestId, YHLangData.CERT_QUOTE_MISSING_SPELL_ID);
 				return;
 			}
 			ResourceLocation loc = ResourceLocation.tryParse(spellId);
 			SpellDefinition def = loc == null ? null : SpellRegistry.get(loc);
 			if (def == null) {
-				player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(YHLangData.CERT_QUOTE_UNKNOWN_DEFINITION.get()), false);
+				reject(player, spellId, requestId, YHLangData.CERT_QUOTE_UNKNOWN_DEFINITION);
 				return;
 			}
-			accept(player, def);
+			accept(player, def, requestId);
 		} catch (Exception e) {
 			GensokyoDanmaku.LOGGER.error("Failed to quote spell {}", spellId, e);
-			player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(YHLangData.CERT_QUOTE_INTERNAL_ERROR.get()), false);
+			reject(player, spellId, requestId, YHLangData.CERT_QUOTE_INTERNAL_ERROR);
 		}
 	}
 
-	public static void accept(ServerPlayer player, SpellDefinition definition) {
+	private static void reject(ServerPlayer player, String spellId, long requestId, YHLangData reason) {
+		GensokyoDanmaku.HANDLER.toClientPlayer(new CertificationQuoteErrorToClient(spellId, requestId, reason.key()), player);
+	}
+
+	private static void accept(ServerPlayer player, SpellDefinition definition, long requestId) {
+		String spellId = definition.id.toString();
 		if (!vibe.liteming.gensokyodanmaku.init.data.YHModConfig.COMMON.certificationEnabled.get()) {
-			player.displayClientMessage(YHLangData.CERT_DISABLED.get(), false);
+			reject(player, spellId, requestId, YHLangData.CERT_DISABLED);
 			return;
 		}
 		ItemStack draft = CertificationService.findUnfinishedDraft(player, definition.id);
 		if (draft.isEmpty()) {
-			player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(
-					YHLangData.CERT_QUOTE_MISSING_DRAFT.get()), false);
+			reject(player, spellId, requestId, YHLangData.CERT_QUOTE_MISSING_DRAFT);
 			return;
 		}
 		CertificationQuote quote;
@@ -67,29 +72,25 @@ public final class CertificationQuoteRequestHandler {
 		} catch (CertificationActionPlacement.PlacementException e) {
 			GensokyoDanmaku.LOGGER.info("Certification quote rejected by action placement for {}: {}",
 					definition.id, e.getMessage());
-			player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(
-					YHLangData.CERT_QUOTE_INVALID_INITIALIZATION.get()), false);
+			reject(player, spellId, requestId, YHLangData.CERT_QUOTE_INVALID_INITIALIZATION);
 			return;
 		} catch (SpellAnalysisException e) {
 			GensokyoDanmaku.LOGGER.info("Certification quote rejected by spell analysis for {}: {}",
 					definition.id, e.getMessage());
-			player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(
-					YHLangData.CERT_QUOTE_ANALYSIS_REJECTED.get()), false);
+			reject(player, spellId, requestId, YHLangData.CERT_QUOTE_ANALYSIS_REJECTED);
 			return;
 		} catch (IllegalArgumentException e) {
 			GensokyoDanmaku.LOGGER.info("Certification quote rejected by spell-health plan for {}: {}",
 					definition.id, e.getMessage());
-			player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(
-					YHLangData.CERT_QUOTE_INVALID_HEALTH_PLAN.get()), false);
+			reject(player, spellId, requestId, YHLangData.CERT_QUOTE_INVALID_HEALTH_PLAN);
 			return;
 		} catch (RuntimeException e) {
 			GensokyoDanmaku.LOGGER.error("Certification quote failed for {}", definition.id, e);
-			player.displayClientMessage(YHLangData.CERT_QUOTE_FAIL.get(
-					YHLangData.CERT_QUOTE_INTERNAL_ERROR.get()), false);
+			reject(player, spellId, requestId, YHLangData.CERT_QUOTE_INTERNAL_ERROR);
 			return;
 		}
+		var packet = new CertificationQuoteToClient(player, requestId, quote);
 		CertificationManager.INSTANCE.setQuote(player, quote, definition);
-		GensokyoDanmaku.HANDLER.toClientPlayer(
-				new CertificationQuoteToClient(quote), player);
+		GensokyoDanmaku.HANDLER.toClientPlayer(packet, player);
 	}
 }

@@ -72,10 +72,12 @@ public class GDMPackets {
 		toClient(vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuMotionToClient.class);
 		toClient(vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHintToClient.class);
 		toClient(vibe.liteming.gensokyodanmaku.content.effect.BeatenStateToClient.class);
+		toClient(vibe.liteming.gensokyodanmaku.content.spell.certification.network.CertificationQuoteErrorToClient.class);
 	}
 
 	@SuppressWarnings("unchecked")
 	public static PacketHandlerWithConfig build() {
-		return new PacketHandlerWithConfig(GensokyoDanmaku.MODID, 1, ENTRIES.toArray(Function[]::new));
+		// v2 correlates certification requests and delivers provider-denominated prices.
+		return new PacketHandlerWithConfig(GensokyoDanmaku.MODID, 2, ENTRIES.toArray(Function[]::new));
 	}
 }

@@ -16,13 +16,18 @@ public final class SpellTestBootstrap {
 
 	public static boolean enter(Class<?> test, String[] args) throws Exception {
 		if (Arrays.asList(args).contains("--headless")) return false;
+		// FeatureFlags reads the discovered mod list during vanilla bootstrap even without a game launch.
+		if (net.neoforged.fml.loading.LoadingModList.get() == null) {
+			net.neoforged.fml.loading.LoadingModList.of(java.util.List.of(), java.util.List.of(), java.util.List.of(),
+					java.util.List.of(), java.util.Map.of());
+		}
 		var urls = Arrays.stream(System.getProperty("java.class.path").split(java.io.File.pathSeparator)).map(path -> {
 			try { return Path.of(path).toUri().toURL(); }
 			catch (Exception error) { throw new IllegalArgumentException(error); }
 		}).toArray(java.net.URL[]::new);
 		try (var loader = new URLClassLoader(urls, test.getClassLoader()) {
 			@Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-				if (!name.startsWith("dev.xkmc.")) return super.loadClass(name, resolve);
+				if (!name.startsWith("vibe.liteming.gensokyodanmaku.") && !name.startsWith("dev.xkmc.danmakuapi.")) return super.loadClass(name, resolve);
 				synchronized (getClassLoadingLock(name)) {
 					Class<?> type = findLoadedClass(name);
 					if (type == null) type = findClass(name);
@@ -31,7 +36,8 @@ public final class SpellTestBootstrap {
 				}
 			}
 			@Override protected Class<?> findClass(String name) throws ClassNotFoundException {
-				if (!name.equals("vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku")) return super.findClass(name);
+				if (!name.equals("vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku")
+						&& !name.equals("dev.xkmc.danmakuapi.init.DanmakuAPI")) return super.findClass(name);
 				try (var input = getResourceAsStream(name.replace('.', '/') + ".class")) {
 					var writer = new ClassWriter(0);
 					new ClassReader(input).accept(new ClassVisitor(Opcodes.ASM9, writer) {

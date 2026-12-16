@@ -55,6 +55,13 @@ class Youkai extends LivingEntity implements IYoukaiEntity {final Set<UUID> targ
  Youkai(Level world){super(world);}public boolean isTarget(Player p){return targets.contains(p.id);}}
 interface IYoukaiEntity {boolean isTarget(Player p);}
 class Level {final List<Player> players=new ArrayList<>();List<Player> players(){return players;}}
+class CertificationContactGateway {
+ static Entity isolated;
+ static boolean blocksContact(Entity owner,Entity target){
+  while(target instanceof PartEntity<?> part)target=part.getParent();
+  return isolated!=null && (owner==isolated || target==isolated);
+ }
+}
 class GrazeHelper {
  static boolean canReceiveDanmaku(Player p){return p.eligible;}
  static boolean isUntargetedPlayerSpellTarget(Player p,LivingEntity t){return t!=p&&!p.isAlliedTo(t)&&(t instanceof Player?t.team!=null:t instanceof Mob);}}
@@ -103,6 +110,12 @@ public class CheckPlayerSpellVisibility {
    targets.captureHarmfulPlayerSnapshot(caster,selected);
    check(p.canHitEntity(selected),"API owner policy swallowed explicit snapshot target");
    check(p.canHitEntity(new PartEntity<>(selected)),"multipart player snapshot lost");
+   CertificationContactGateway.isolated=selected;
+   check(!p.canHitEntity(selected)&&!p.canHitEntity(new PartEntity<>(selected)),"old target snapshot bypassed trial");
+   CertificationContactGateway.isolated=caster;
+   check(!p.canHitEntity(selected),"bystander intercepted trial shots");
+   CertificationContactGateway.isolated=null;
+   check(p.canHitEntity(selected),"trial exit did not restore target policy");
    check(!p.canHitEntity(spectator),"unteamed bystander hit");
    check(!p.canHitEntity(new PartEntity<>(spectator)),"multipart bystander bypassed snapshot");
    selected.eligible=false;check(!p.canHitEntity(selected),"creative/spectator/beaten hit");selected.eligible=true;

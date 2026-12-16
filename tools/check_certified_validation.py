@@ -34,7 +34,7 @@ class SpellHealthPlan {
  SpellHealthPlan(SpellDefinition d){def=d;definitions=Map.of("root",d);}
  SpellDefinition rootDefinition(){return def;}Map<String,SpellDefinition> definitions(){return definitions;}
  int totalDurationTicks(){return duration;}int totalHealth(){return health;}
- static SpellHealthPlan analyze(SpellDefinition d,java.util.function.Function<String,SpellDefinition> f){return new SpellHealthPlan(d);}
+ static SpellHealthPlan analyzeLegacyBundle(SpellDefinition d,java.util.function.Function<String,SpellDefinition> f){return new SpellHealthPlan(d);}
 }
 enum SpellCapability {COMMAND}
 enum SpellCapabilityPolicy {OP_ONLY, ALLOWED}
@@ -62,11 +62,11 @@ class SpellHash {
 }
 record SpellCertificate(UUID certificateId,String definitionHash,int certifiedDuration,long costUnits,
         int healthPlanVersion,boolean operatorTest,Set<SpellCapability> capabilities,Object draftBudget,
-        int certificationRulesVersion,int specialNodeQuota) {static final int CURRENT_HEALTH_PLAN_VERSION=1,CURRENT_RULES_VERSION=2;}
+        int certificationRulesVersion,int specialNodeQuota) {static final int BUNDLE_VERSION=1,CURRENT_HEALTH_PLAN_VERSION=2,CURRENT_RULES_VERSION=2;}
 class CertifiedSpellStorage {
  static SpellCertificate cert;static SpellHealthPlan plan;static int loads;
- static SpellCertificate loadCertificate(Object server,String hash){loads++;return cert;}
- static SpellHealthPlan loadHealthPlan(Object server,String hash){return plan;}
+ static SpellCertificate loadCertificate(Object server,String hash,String id){loads++;return cert;}
+ static SpellHealthPlan loadHealthPlan(Object server,SpellCertificate cert){return plan;}
  static SpellDefinition loadDefinition(Object server,String hash){return plan.def;}
 }
 class CertificationService {
@@ -89,7 +89,9 @@ public class CheckCertifiedValidation {
  }
  static boolean valid(){return CertifiedSpellValidator.resolveCertifiedPlan(player,stack)!=null;}
  public static void main(String[] args){
-  reset();check(valid(),"valid frozen bundle rejected");
+  reset();check(valid(),"valid v1 frozen bundle rejected");
+  CertifiedSpellStorage.cert=certificate(false,2);check(valid(),"valid v2 rejected");
+  CertifiedSpellStorage.cert=certificate(false,3);check(!valid(),"unknown plan accepted");reset();
   check(CertifiedSpellValidator.resolveCertifiedDefinition(player,stack)==CertifiedSpellStorage.plan.def,"did not use immutable storage");
   check(CertifiedSpellValidator.getCertifiedCastDuration(stack)==600,"reward-duration multiplier lost");
   for(String field:List.of("certificate_id","certified_duration","certified_cost")){

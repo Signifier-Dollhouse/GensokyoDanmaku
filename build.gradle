@@ -150,6 +150,41 @@ tasks.register('organizeLang', JavaExec) {
 
 tasks.named('processResources') { mustRunAfter 'organizeLang' }
 
+// Keep the certification regression independent of the full test source set and game runs.
+def compileCertificationRuntimeTest = tasks.register('compileCertificationRuntimeTest', JavaCompile) {
+    source files('src/test/java/vibe/liteming/gensokyodanmaku/content/spell/SpellTestBootstrap.java',
+            'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/ProjectileTestAccess.java',
+            'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/runtime/CertificationRuntimeTest.java',
+            'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/certification/CertificationQuoteTest.java',
+            'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/certification/CertificationStorageTest.java',
+            'src/test/java/vibe/liteming/gensokyodanmaku/content/item/danmaku/ProxyStartTest.java')
+    classpath = sourceSets.main.output + sourceSets.main.compileClasspath + configurations.testCompileClasspath
+    destinationDirectory = layout.buildDirectory.dir('focused-tests/certification-runtime')
+    options.encoding = 'UTF-8'
+}
+
+def certificationTestClasspath = files(compileCertificationRuntimeTest.flatMap { it.destinationDirectory }) +
+        sourceSets.main.output + configurations.testRuntimeClasspath + sourceSets.main.compileClasspath
+def projectileTestClasses = layout.buildDirectory.dir('focused-tests/certification-access')
+def prepareProjectileTestAccess = tasks.register('prepareProjectileTestAccess', JavaExec) {
+    dependsOn compileCertificationRuntimeTest
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    classpath = certificationTestClasspath
+    mainClass = 'vibe.liteming.gensokyodanmaku.content.spell.ProjectileTestAccess'
+    args projectileTestClasses.get().asFile.absolutePath
+    outputs.dir(projectileTestClasses)
+}
+
+tasks.register('runCertificationRuntimeTest', JavaExec) {
+    group = 'verification'
+    description = 'Check certification quotes, payment display, certified casts, preview clocks, trial isolation, storage and delivery.'
+    dependsOn prepareProjectileTestAccess
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    classpath = files(projectileTestClasses) + certificationTestClasspath
+    mainClass = 'vibe.liteming.gensokyodanmaku.content.spell.runtime.CertificationRuntimeTest'
+    maxHeapSize = '512m'
+}
+
 // Compile only this config smoke test; never trigger the full test source set.
 def compileConfigInitialization = tasks.register('compileConfigInitialization', JavaCompile) {
     dependsOn tasks.named('compileJava')

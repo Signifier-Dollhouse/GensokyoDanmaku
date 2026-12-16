@@ -30,6 +30,7 @@ def main():
         "public void init(Player player)", "public static GrazeCapability get(Player player)",
         "public void onClone(Player player, boolean isWasDeath)",
         "private void applyDefaultResources(boolean forceExact)",
+        "private boolean clearTransientPoints()", "private void settleCombatIfIdle()",
         "public int eraseActiveDanmaku(double radius, boolean sessionsOnly)",
         "public void clearCombatState(boolean eraseDanmaku)",
     ])
@@ -39,8 +40,21 @@ def main():
         "public static void onPlayerChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event)",
         "public static void onPlayerLoggedOut(PlayerEvent.PlayerLoggedOutEvent event)",
     ])
+    event_methods = event_methods.replace('vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationManager', 'CertificationManager')
     java = r'''
 import java.util.*;
+class YHModConfig {
+ static String provider="youkaishomecoming:experience";
+ static final YHModConfig COMMON=new YHModConfig();
+ final java.util.function.Supplier<String> certificationStartPaymentProvider=()->provider;
+}
+class SpellPaymentProviders {static final String POINTS="youkaishomecoming:points";}
+class CertificationManager {
+ static final CertificationManager INSTANCE=new CertificationManager();
+ ServerPlayer owner;
+ CertificationManager getActiveTrial(ServerPlayer p){return owner==p?this:null;}
+ void onDisconnect(){owner.data.hidden+=5;owner=null;}
+}
 class LivingEntity {}
 class Player extends LivingEntity {
  final GrazeCapability data = new GrazeCapability(); final ServerLevel world = new ServerLevel();
@@ -72,7 +86,9 @@ class GrazeCapability extends PlayerCapabilityTemplate {
  int playerSpellHealth=9,playerSpellMaxHealth=10,playerSpellElapsedTicks=11,playerSpellDurationTicks=12,playerSpellCompletedHealth=8;
  int[] playerSpellHealthSegments={10};
  boolean playerSpellActive=true,trackedDanmakuCombat=true,spellMovementRestricted=true,lastSpellUsedThisCombat=true,spellInvulnerable=true;
- boolean forcedDanmakuCombat=true,combatAdminBypass=true,statusInitialized=true,resourcesPrimed,dirty;
+ boolean forcedDanmakuCombat=true,certificationCombat,combatAdminBypass=true,statusInitialized=true,resourcesPrimed,dirty;
+ boolean isInDanmakuCombat(){return forcedDanmakuCombat||certificationCombat||!sessions.isEmpty()||!playerOpponents.isEmpty();}
+ void idle(){settleCombatIfIdle();}
  String activeNonSpellCardKey="old";
  Map<UUID,CombatSession> sessions=new HashMap<>(); Set<UUID> playerOpponents=new HashSet<>();
  Set<String> brokenSpellCards=new HashSet<>(Set.of("old"));
@@ -110,6 +126,15 @@ public class CheckPlayerClone {
   var logout=new ServerPlayer(); GeneralEventHandlers.onPlayerLoggedOut(new PlayerEvent.PlayerLoggedOutEvent(logout));
   var dimension=new ServerPlayer(); GeneralEventHandlers.onPlayerChangedDimension(new PlayerEvent.PlayerChangedDimensionEvent(dimension));
   check(logout.data.erasures==1 && dimension.data.erasures==1,"early logout/dimension cleanup failed");
+  check(logout.data.hidden==0 && dimension.data.hidden==0,"default cleanup must still reset transient progress");
+  YHModConfig.provider=SpellPaymentProviders.POINTS;
+  var payer=new ServerPlayer();payer.data.hidden=7;
+  CertificationManager.INSTANCE.owner=payer;
+  GeneralEventHandlers.onPlayerLoggedOut(new PlayerEvent.PlayerLoggedOutEvent(payer));
+  payer.data.idle();
+  check(payer.data.hidden==12 && payer.data.step==0,"logout cleanup erased the refunded progress");
+  YHModConfig.provider="youkaishomecoming:experience";
+  payer.data.idle();check(payer.data.hidden==0,"ordinary idle cleanup retained transient points");
   check(GrazeCapability.get(next)==next.data && next.data.life==15,"repeated access replaced/reset capability");
   System.out.println("PASS: pre-tick clone cleanup, old runtime release, L2Core callback dispatch, death defaults, non-death preservation, logout/dimension binding");
  }

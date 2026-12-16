@@ -35,10 +35,10 @@ def main():
         "public void onProjectileContact(ServerPlayer target)",
         "public void onPlayerBomb()", "public void onPlayerCastsOtherSpell()",
         "private void fail(SpellCertificationEntity e, CertificationFailReason reason)",
-        "private void defeatPlayer()",
+        "public boolean occupiesCombat()", "private void defeatPlayer()", "private boolean isTerminal()", "public void abort()",
     ])
     gateway = method(source("content/spell/certification/CertificationContactGateway.java"),
-                     "public static boolean tryHandleContact(ServerPlayer target)")
+                     "public static boolean tryHandleContact(ServerPlayer target,")
     bomb = method(source("compat/stg/YHStgApi.java"), "public static boolean tryManualBomb(ServerPlayer player)")
     receive = method(source("content/capability/GrazeHelper.java"), "public static boolean canReceiveDanmaku(Player player)")
     forbid = method(source("content/capability/GrazeHelper.java"), "public static boolean forbidSpellCardWithMessage(Player player)")
@@ -67,7 +67,7 @@ class ServerPlayer extends Player {
  UUID getUUID(){return id;} void displayClientMessage(Object text,boolean bar){messages++;}
 }
 enum CertificationState {ACTIVE,PREPARE,SUCCESS,FAILED,ABORTED,SYSTEM_ERROR}
-enum CertificationFailReason {HIT,BOMB,OTHER_SPELL,SYSTEM_ERROR,RUNTIME_LIMIT;
+enum CertificationFailReason {HIT,BOMB,OTHER_SPELL,ABORTED,SYSTEM_ERROR,RUNTIME_LIMIT;
  String id(){return name().toLowerCase();} Object displayName(){return this;}}
 class CertificationManager {
  static final CertificationManager INSTANCE=new CertificationManager();
@@ -78,11 +78,11 @@ class CertificationContactGateway {GATEWAY}
 class CertificationController {
  CertificationState state=CertificationState.ACTIVE; CertificationFailReason failReason;
  final SpellCertificationEntity entity; final ServerPlayer author; final UUID authorId;
- boolean combatForcedByCertification=true; int refunds,restores,events,syncs;
- CertificationController(ServerPlayer p){author=p;authorId=p.id;entity=new SpellCertificationEntity();entity.targets.add(p.id);}
+ boolean combatOwnedByCertification=true; int refunds,restores,events,syncs,drafts;
+ CertificationController(ServerPlayer p){author=p;authorId=p.id;entity=new SpellCertificationEntity();entity.targets.add(p.id);entity.trial=this;}
  boolean isActive(){return state==CertificationState.ACTIVE;}
  void restoreCombatState(){restores++;} void logState(String message){}
- void refund(){refunds++;} void removeDisplayItem(){} void returnDraft(SpellCertificationEntity e){}
+ void refund(){refunds++;} void removeDisplayItem(){} void returnDraft(SpellCertificationEntity e){drafts++;}
  void postCertificationEvent(){events++;} void syncState(){syncs++;}
  TRANSITIONS
 }
@@ -120,13 +120,14 @@ class GrazeCapability {
  HIT
 }
 class World {boolean client;boolean isClientSide(){return client;}}
-class EntityBase {
+class EntityBase extends LivingEntity {
  final World world=new World();double x,y,z,lerpX,lerpY,lerpZ,lerpYRot,lerpXRot,lerpYHeadRot;int lerpSteps,lerpHeadSteps;
  World level(){return world;} void aiStep(){}
  void lerpPositionAndRotationStep(int steps,double a,double b,double c,double yaw,double pitch){x+=(a-x)/steps;y+=(b-y)/steps;z+=(c-z)/steps;}
  void lerpHeadRotationStep(int steps,double yaw){}
 }
 class SpellCertificationEntity extends EntityBase {
+ CertificationController trial;CertificationController controller(){return trial;}
  final Set<UUID> targets=new HashSet<>(); MovementController controller;Runtime spellRuntime;
  final Holder danmakuHolder=new Holder();int erases,queues;
  void eraseAllDanmaku(Object target){erases++;}SpellCertificationEntity getDanmakuHolder(){return this;}void clearSentQueue(){queues++;}
@@ -156,12 +157,16 @@ public class CheckCertificationMigration {
  static CertificationController trial(ServerPlayer p){var t=new CertificationController(p);CertificationManager.INSTANCE.trials.put(p,t);return t;}
  public static void main(String[] args){
   var p=new ServerPlayer();var t=trial(p);var cap=new GrazeCapability();cap.player=p;YHStgApi.current=cap;
-  check(cap.performDanmakuHit(new LivingEntity(),4,false)==GrazeCapability.HitType.LAST,"contact not settled as defeat");
+  check(cap.performDanmakuHit(t.entity,4,false)==GrazeCapability.HitType.LAST,"contact not settled as defeat");
   check(t.failReason==CertificationFailReason.HIT && p.beaten && YHStgApi.defeats==1,"No-Hit contact did not apply HIT/beaten");
   check(GrazeHelper.casts==0 && SpellContainer.barHits==0 && cap.erasures==0,"i-frames/bar/auto-bomb ran before No-Hit");
   check(t.refunds==1 && t.events==1 && t.state==CertificationState.FAILED,"reentrant failure settled more than once");
-  check(!CertificationContactGateway.tryHandleContact(p),"terminal trial handled second hit");
-  var stranger=new ServerPlayer();check(!CertificationContactGateway.tryHandleContact(stranger),"trial leaked to observer");
+  check(!CertificationContactGateway.tryHandleContact(p,t.entity),"terminal trial handled second hit");
+  var stranger=new ServerPlayer();check(!CertificationContactGateway.tryHandleContact(stranger,t.entity),"trial leaked to observer");
+  for(var state:List.of(CertificationState.PREPARE,CertificationState.ACTIVE)){
+   var a=trial(new ServerPlayer());a.state=state;a.abort();a.abort();
+   check(a.state==CertificationState.ABORTED && a.refunds==1 && a.drafts==1 && a.events==1,"abort settled twice");
+  }
   var b=new ServerPlayer();var bt=trial(b);
   check(!YHStgApi.tryManualBomb(b) && bt.failReason==CertificationFailReason.BOMB && !b.beaten,"manual Bomb was confused with contact");
   check(GrazeHelper.casts==0,"failed certification also spent/cast Bomb");

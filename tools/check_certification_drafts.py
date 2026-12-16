@@ -60,6 +60,9 @@ record CertificationQuote(String quoteId,String definitionHash,Plan healthPlan){
 class CertificationManager {
  static final CertificationManager INSTANCE=new CertificationManager();
  final Map<ServerPlayer,CertificationQuote> quotes=new HashMap<>();
+ String face;
+ CertificationManager getActiveTrial(ServerPlayer p){return this;}
+ void setSnapshotHash(String hash){face=hash;}
  CertificationQuote getQuote(ServerPlayer p){return quotes.get(p);}
 }
 class YHLangData {
@@ -68,7 +71,7 @@ class YHLangData {
 }
 class CertifiedSpellStorage {
  static int saves;static byte[] bytes;
- static void saveSnapshot(Object server,String hash,byte[] png){saves++;bytes=png;}
+ static String saveSnapshotBytes(Object server,byte[] png){saves++;bytes=png;return "photo";}
 }
 class CertificationService {
  static int starts;static boolean accepted=true;
@@ -105,7 +108,7 @@ public class CheckCertificationDrafts {
   var stranger=new ServerPlayer();chunks.get(chunks.size()-1).handle(stranger);
   check(CertificationService.starts==0 && stranger.messages==1,"quote upload leaked to another player");
   chunks.get(chunks.size()-1).handle(p);
-  check(CertificationService.starts==1 && CertifiedSpellStorage.saves==1 && Arrays.equals(png,CertifiedSpellStorage.bytes),"snapshot assembly/start transaction corrupted card face");
+  check(CertificationService.starts==1 && CertifiedSpellStorage.saves==1 && "photo".equals(CertificationManager.INSTANCE.face) && Arrays.equals(png,CertifiedSpellStorage.bytes),"snapshot assembly/start transaction corrupted card face");
   new CertificationStartRequestToServer("expired").handle(p);
   check(CertificationService.starts==1 && p.messages==1,"stale quote started trial or omitted message");
   CertificationService.accepted=false;

@@ -172,6 +172,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 	public void stop(boolean eraseProjectiles) {
 		controllingAi = false;
 		retaliationTarget = null;
+		if (runtime != null) runtime.clearMarisaPatterns();
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(runtime);
 		clearTemporarySpellCircle();
 		active = false;
@@ -196,6 +197,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 
 	@Override
 	public void switchSpellDefinition(SpellDefinition definition, boolean clearScreen) {
+		if (this.runtime != null) this.runtime.clearMarisaPatterns();
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this.runtime);
 		if (clearScreen) eraseDanmaku(null);
 		clearTemporarySpellCircle();
@@ -210,6 +212,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 
 	@Override
 	public void switchSpellRuntime(SpellRuntime runtime, boolean clearScreen) {
+		if (this.runtime != null) this.runtime.clearMarisaPatterns();
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this.runtime);
 		if (clearScreen) eraseDanmaku(null);
 		clearTemporarySpellCircle();
@@ -448,7 +451,11 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 	public float healthRatio() {
 		// YH exposes combat progress through getHealth(), divided by the host's
 		// vanilla maximum. Preserve that expression contract for generic hosts.
-		return (hasSpellHealth() ? spellHealth : host.getHealth()) / host.getMaxHealth();
+		return combatHealth() / host.getMaxHealth();
+	}
+
+	public float combatHealth() {
+		return hasSpellHealth() ? spellHealth : host.getHealth();
 	}
 
 	/** Damage after armor and absorption. Returns only the damage still owed to vanilla HP. */

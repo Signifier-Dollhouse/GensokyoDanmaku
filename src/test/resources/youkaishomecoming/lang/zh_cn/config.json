@@ -1,4 +1,12 @@
 {
+	"config.youkaishomecoming.common.marisa_spell": "魔理沙符卡",
+	"config.youkaishomecoming.common.marisa_spell.tooltip": "原生双重火花的镜像控制，仅在施法者血量大于10%且不超过50%时启用；主火花与究极火花保持原有行为",
+	"config.youkaishomecoming.common.marisa_spell.mirrorOrbitRadius": "双重火花公转半径",
+	"config.youkaishomecoming.common.marisa_spell.mirrorOrbitRadius.tooltip": "镜像Shooter围绕Boss实时中心的半径，默认6格；下一次施法生效",
+	"config.youkaishomecoming.common.marisa_spell.mirrorOrbitSpeed": "双重火花公转角速度（弧度/tick）",
+	"config.youkaishomecoming.common.marisa_spell.mirrorOrbitSpeed.tooltip": "默认0.02弧度/tick，约1.15度/tick；每次施法只抽取一次顺逆公转方向",
+	"config.youkaishomecoming.common.marisa_spell.mirrorAimSpeed": "双重火花瞄准角速度（弧度/tick）",
+	"config.youkaishomecoming.common.marisa_spell.mirrorAimSpeed.tooltip": "三维转向每tick上限，默认0.02弧度；平滑转向随机方向，到达后才抽取下一个方向",
 	"config.youkaishomecoming.client.laserRenderAdditive": "激光叠加渲染",
 	"config.youkaishomecoming.client.laserRenderAdditive.tooltip": "激光渲染是否使用加法混合模式（更亮）",
 	"config.youkaishomecoming.client.laserRenderInverted": "反转激光混合",

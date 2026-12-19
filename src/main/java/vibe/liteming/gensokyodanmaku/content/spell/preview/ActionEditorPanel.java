@@ -380,6 +380,11 @@ public class ActionEditorPanel {
 			buildForceSpellRows(fs);
 		} else if (action instanceof SpellActions.FireSpell fs) {
 			buildFireSpellRows(fs);
+		} else if (action instanceof MarisaPatternAction marisa) {
+			String key = "youkaishomecoming.spell_editor.action.marisa_pattern.";
+			addChoiceRow(SpellEditorLocalization.text(key + "pattern"), List.of(MarisaPatternAction.Pattern.values()),
+					marisa.pattern(), value -> SpellEditorLocalization.text(key + value.getSerializedName()),
+					value -> notifySimple(old -> new MarisaPatternAction(value)));
 		} else if (action instanceof SpellActions.RepeatAction ra) {
 			buildRepeatRows(ra);
 		} else if (action instanceof DelayAction da) {
@@ -443,7 +448,7 @@ public class ActionEditorPanel {
 			group("Spell Flow", "force_phase", "force_spell", "fire_spell", "spellcard_init", "set_invulnerable", "freeze_on_tick"),
 			group("Movement", "teleport", "teleport_random", "caster_moves", "confine_target"),
 			group("Hit Control", "bounce_source", "continue_source", "expire_source", "discard_source", "hold_source"),
-			group("Privileged", "run_command", "set_entity_flag"));
+			group("Privileged", "run_command", "set_entity_flag", "marisa_pattern"));
 
 	/** 只有前两组默认展开。 */
 	private static boolean typeGroupDefaultsApplied = false;
@@ -586,6 +591,7 @@ public class ActionEditorPanel {
 					ResourceLocation.fromNamespaceAndPath("youkaishomecoming", "main"), true);
 			case "fire_spell" -> new SpellActions.FireSpell(
 					ResourceLocation.fromNamespaceAndPath("youkaishomecoming", "main"), Optional.empty(), NumberProvider.constant(1));
+			case "marisa_pattern" -> MarisaPatternAction.BLACK_HOLE;
 			case "delay" -> new DelayAction(20, new ArrayList<>());
 			case "teleport" -> new TeleportAction(OriginConfig.caster(), true);
 			case "spawn_shooter" -> new SpawnShooterAction(40, 4f, 100,

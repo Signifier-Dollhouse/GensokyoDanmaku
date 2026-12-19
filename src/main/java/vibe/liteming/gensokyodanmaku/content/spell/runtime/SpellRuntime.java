@@ -1,6 +1,10 @@
 package vibe.liteming.gensokyodanmaku.content.spell.runtime;
 
 import vibe.liteming.gensokyodanmaku.content.spell.action.LegacyTickerAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.MarisaPatternAction;
+import vibe.liteming.gensokyodanmaku.content.spell.game.MarisaSpell;
+import vibe.liteming.gensokyodanmaku.content.spell.preview.PreviewCardHolder;
+import net.minecraft.world.phys.Vec3;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SetSpellHealthAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellActions;
@@ -74,6 +78,8 @@ public class SpellRuntime {
 	private final List<ScheduledAction> persistentScheduledActions = new ArrayList<>();
 	private final List<ChildRuntime> childRuntimes = new ArrayList<>();
 	private SpellMovementDirective movementDirective = SpellMovementDirective.random();
+	@Nullable
+	private MarisaSpell marisaPatterns;
 	private int spellMaxHealth;
 	/** Timeout of the current health phase. */
 	private int spellDurationTicks;
@@ -750,7 +756,33 @@ public class SpellRuntime {
 		hurt((CardHolder) host, source, amount);
 	}
 
+	public void startMarisaPattern(CardHolder holder, MarisaPatternAction.Pattern pattern) {
+		if (marisaPatterns == null) marisaPatterns = new MarisaSpell();
+		marisaPatterns.enqueuePattern(holder, pattern);
+	}
+
+	public void advanceMarisaPatterns(CardHolder holder) {
+		if (marisaPatterns == null) return;
+		if (holder instanceof PreviewCardHolder preview) {
+			// The viewport does not run the caster's entity physics.
+			var caster = preview.self();
+			caster.setDeltaMovement(Vec3.ZERO);
+			marisaPatterns.advancePatterns(preview);
+			Vec3 movement = caster.getDeltaMovement();
+			if (movement.lengthSqr() > 0) preview.setCasterCenter(preview.center().add(movement));
+		} else {
+			marisaPatterns.advancePatterns(holder);
+		}
+	}
+
+	public void clearMarisaPatterns() {
+		if (marisaPatterns == null) return;
+		marisaPatterns.reset();
+		marisaPatterns = null;
+	}
+
 	public void reset() {
+		clearMarisaPatterns();
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this);
 		phaseRevision++;
 		casterInvulnerableUntil = 0;
@@ -816,6 +848,7 @@ public class SpellRuntime {
 			executeActions(ctx, oldPhase.onExit, false);
 		}
 
+		clearMarisaPatterns();
 		if (clearScreen) {
 			ctx.clearDanmaku();
 		}
@@ -848,6 +881,7 @@ public class SpellRuntime {
 			return;
 		}
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this);
+		clearMarisaPatterns();
 		phaseRevision++;
 		casterInvulnerableUntil = 0;
 		onTickFrozenUntil = 0;

@@ -11,6 +11,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.action.FireLaserAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireTextDanmakuAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FreezeOnTickAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.LegacyTickerAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.MarisaPatternAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.RunCommandAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SetEntityFlagAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SetInvulnerableAction;
@@ -766,6 +767,11 @@ public final class SpellAnalyzer {
 			handled = true;
 		} else if (action instanceof YsmRenderAction) {
 			addCap(SpellCapability.YSM_RENDER);
+		} else if (action instanceof MarisaPatternAction) {
+			checkMarketBanned(action);
+			if (!operatorTest) {
+				throw rejected("marisa_pattern", "Marisa patterns are restricted to built-in boss spells");
+			}
 		} else if (action instanceof LegacyTickerAction) {
 			// rejected by the certification precheck (D9); market keeps the historical
 			// behavior of accepting it (runtime factory is lost → no-op)
@@ -1199,6 +1205,7 @@ public final class SpellAnalyzer {
 				|| action instanceof SpellActions.ForcePhase
 				|| action instanceof SpellActions.ForceSpell
 				|| action instanceof SpellActions.FireSpell
+				|| action instanceof MarisaPatternAction
 				// Salvaged placeholders must never be published — sharing a spell
 				// with an undecodable fragment just spreads the breakage.
 				|| action instanceof SpellActions.BrokenAction;
@@ -1209,6 +1216,7 @@ public final class SpellAnalyzer {
 		if (action instanceof SpellActions.ForcePhase) return "force_phase";
 		if (action instanceof SpellActions.ForceSpell) return "force_spell";
 		if (action instanceof SpellActions.FireSpell) return "fire_spell";
+		if (action instanceof MarisaPatternAction) return "marisa_pattern";
 		if (action instanceof SpellActions.BrokenAction) return "broken";
 		return "unknown";
 	}

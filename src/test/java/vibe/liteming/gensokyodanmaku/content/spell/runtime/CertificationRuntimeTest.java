@@ -1,6 +1,15 @@
 package vibe.liteming.gensokyodanmaku.content.spell.runtime;
 
+import com.mojang.serialization.JsonOps;
+import dev.xkmc.danmakuapi.api.DanmakuBullet;
+import dev.xkmc.danmakuapi.content.entity.ItemBulletEntity;
+import dev.xkmc.danmakuapi.content.spell.mover.RectMover;
+import dev.xkmc.danmakuapi.init.registrate.DanmakuItems;
+import dev.xkmc.fastprojectileapi.entity.SimplifiedProjectile;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.item.DyeColor;
 import vibe.liteming.gensokyodanmaku.content.spell.SpellTestBootstrap;
+import vibe.liteming.gensokyodanmaku.content.spell.game.MigratedSpellCards;
 import vibe.liteming.gensokyodanmaku.content.spell.action.*;
 import vibe.liteming.gensokyodanmaku.content.spell.analysis.*;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.*;
@@ -13,7 +22,10 @@ import vibe.liteming.gensokyodanmaku.content.spell.preview.VirtualSpellScene;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.level.Level;
 import sun.misc.Unsafe;
@@ -37,6 +49,7 @@ public final class CertificationRuntimeTest {
 		var unsafe = (Unsafe) field.get(null);
 		caster = (Caster) unsafe.allocateInstance(Caster.class);
 		caster.setUUID(UUID.randomUUID());
+		caster.health = 20;
 		caster.world = (ServerLevel) unsafe.allocateInstance(ServerLevel.class);
 		var ordinary = SpellCardType.NORMAL;
 		var timed = SpellCardType.TIMEOUT_SPELL;
@@ -110,7 +123,42 @@ public final class CertificationRuntimeTest {
 		vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationStorageTest.run(unsafe, plan(old));
 		vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationQuoteTest.run(unsafe,
 				(type, ticks) -> plan(card(type, ticks, null, null)));
+		testMarisaVortex(unsafe);
 		System.out.println("CertificationRuntimeTest passed " + checks + " + proxy, storage and quote tests");
+	}
+
+	private static void testMarisaVortex(Unsafe unsafe) throws Exception {
+		var original = MigratedSpellCards.marisa();
+		var definition = SpellDefinition.CODEC.parse(JsonOps.INSTANCE,
+				SpellDefinition.CODEC.encodeStart(JsonOps.INSTANCE, original).getOrThrow()).getOrThrow();
+		check(definition.phases.keySet().equals(original.phases.keySet()), "Marisa phase IDs survive the Codec");
+		check(definition.phases.size() == 3 && !definition.hasLegacyTicker(), "Marisa retains existing GD phase IDs");
+
+		var runtime = new SpellRuntime(definition);
+		var preview = (MarisaPreview) unsafe.allocateInstance(MarisaPreview.class);
+		preview.sample = (MarisaBullet) unsafe.allocateInstance(MarisaBullet.class);
+		preview.random = RandomSource.create(1234);
+		preview.origin = new Vec3(2, 15, 8);
+		preview.aim = new Vec3(13, 9, -12);
+		var ctx = new SpellContext(preview, definition, runtime, DifficultyModifiers.DEFAULT);
+
+		runtime.tickCurrentPhase(ctx, 0);
+		check(preview.emissions == 0 && runtime.getVariable("cooldown") == 150,
+				"the ordinary Marisa scheduler queues Black Hole for the next tick");
+		for (int age = 0; age <= 121; age++) {
+			preview.age = age;
+			preview.aim = preview.aim.add(.05, -.01, .02);
+			if (age == 120) caster.health = 1;
+			int before = preview.emissions;
+			runtime.tickCurrentPhase(ctx, age + 1);
+			check(preview.emissions - before == (age <= 120 ? 20 : 0), "Black Hole emission count at " + age);
+		}
+		caster.health = 20;
+		check(preview.emissions == 2420, "Black Hole retains 121 ticks of 20 bullets");
+
+		var mirror = (ShooterEntity) unsafe.allocateInstance(ShooterEntity.class);
+		((LivingCardHolder) preview).shoot(mirror);
+		check(preview.previewShooter == mirror, "mirror spawn stays in the preview's local entity path");
 	}
 
 	private static SpellHealthPlan plan(SpellDefinition root) {
@@ -221,8 +269,73 @@ public final class CertificationRuntimeTest {
 		ServerLevel world;
 		Caster() { super(null, null); }
 		@Override public Level level() { return world; }
-		@Override public float getHealth() { return 20; }
+		float health;
+		@Override public float getHealth() { return health; }
+		@Override public void setDeltaMovement(Vec3 value) {}
+		@Override public Vec3 getDeltaMovement() { return Vec3.ZERO; }
 		@Override public double getAttributeValue(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) { return 20; }
+	}
+
+	private static final class MarisaPreview extends PreviewCardHolder {
+		private static final DyeColor[] COLORS = {DyeColor.RED, DyeColor.YELLOW, DyeColor.GREEN, DyeColor.CYAN, DyeColor.BLUE};
+		Vec3 origin, aim;
+		int age, emissions;
+		RandomSource random;
+		MarisaBullet sample;
+		Entity previewShooter;
+
+		MarisaPreview() { super(null); }
+
+		@Override public LivingEntity self() { return caster; }
+		@Override public Vec3 center() { return origin; }
+		@Override public Vec3 target() { return aim; }
+		@Override public Vec3 forward() { return aim.subtract(origin).normalize(); }
+		@Override public void setCasterCenter(Vec3 center) { origin = center; }
+		@Override public RandomSource random() { return random; }
+		@Override public int beginPreviewAction(SpellAction action) { return -1; }
+
+		@Override
+		public ItemBulletEntity prepareDanmaku(int life, Vec3 velocity, DanmakuBullet type, DyeColor color) {
+			int arm = emissions % 20 / 4;
+			int pair = emissions % 4 / 2;
+			int index = emissions % 2;
+			var forward = forward();
+			var up = new Vec3(0, 1, 0).subtract(forward.scale(forward.y)).normalize();
+			var side = forward.cross(up);
+			double positionAngle = Math.toRadians(age * 7 + 72 * arm + 24 * pair);
+			double velocityAngle = Math.toRadians(age * -4 + 72 * index + 24 * pair);
+			double speed = (.35 + pair * .2 + Math.sin(age * .1 + arm) * .15) * .8 * (age < 40 ? .1 : .8);
+			sample.expectedOrigin = origin.add(forward.scale(-24))
+					.add(up.scale(Math.cos(positionAngle)).add(side.scale(Math.sin(positionAngle))).scale(age * .2));
+			sample.expectedVelocity = up.scale(Math.cos(velocityAngle)).add(side.scale(Math.sin(velocityAngle))).scale(speed);
+			sample.expectedAcceleration = forward.scale(.05 * (age < 20 ? .5 : .9) * (caster.health <= 1 ? .5 : 1));
+			check(life == 80 && type == DanmakuItems.Bullet.SPARK && color == COLORS[arm], "vortex projectile palette and life");
+			check(velocity.distanceTo(sample.expectedVelocity) < 1e-9, "vortex initial velocity");
+			return sample;
+		}
+
+		@Override
+		public void shoot(Entity entity) {
+			previewShooter = entity;
+		}
+
+		@Override
+		public void shoot(SimplifiedProjectile projectile) {
+			check(projectile == sample && sample.mover instanceof RectMover, "vortex uses analytic acceleration");
+			Vec3 expected = sample.expectedOrigin.add(sample.expectedVelocity.scale(17)).add(sample.expectedAcceleration.scale(17 * 17 / 2.0));
+			check(((RectMover) sample.mover).pos(17).distanceTo(expected) < 1e-9, "vortex position after acceleration");
+			emissions++;
+		}
+	}
+
+	private static final class MarisaBullet extends ItemBulletEntity {
+		Vec3 expectedOrigin, expectedVelocity, expectedAcceleration;
+		MarisaBullet() { super(null, (Level) null); }
+
+		@Override
+		public void setPos(double x, double y, double z) {
+			check(new Vec3(x, y, z).distanceTo(expectedOrigin) < 1e-9, "vortex spawn position");
+		}
 	}
 
 	private static final class Host implements SpellRuntimeHost {

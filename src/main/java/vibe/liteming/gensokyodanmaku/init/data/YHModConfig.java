@@ -277,6 +277,9 @@ public class YHModConfig {
 	}
 
 	public static class Common {
+		public final ModConfigSpec.DoubleValue marisaMirrorOrbitRadius;
+		public final ModConfigSpec.DoubleValue marisaMirrorOrbitSpeed;
+		public final ModConfigSpec.DoubleValue marisaMirrorAimSpeed;
 		public final ModConfigSpec.BooleanValue spellMarketEnabled;
 		public final ModConfigSpec.ConfigValue<String> spellMarketUrl;
 		public final ModConfigSpec.BooleanValue spellMarketAutoSyncEnabled;
@@ -363,6 +366,19 @@ public class YHModConfig {
 		public final ModConfigSpec.DoubleValue previewPilotArenaHalf;
 
 		Common(ModConfigSpec.Builder builder) {
+			builder.translation("config.youkaishomecoming.common.marisa_spell").push("marisa_spell");
+			{
+				marisaMirrorOrbitRadius = builder.comment("Double Spark shooter orbit radius around its caster, in blocks.")
+						.translation("config.youkaishomecoming.common.marisa_spell.mirrorOrbitRadius")
+						.defineInRange("mirrorOrbitRadius", 6.0, 0.5, 32.0);
+				marisaMirrorOrbitSpeed = builder.comment("Double Spark shooter orbit angular speed in radians per tick; orbit direction is chosen once per cast.")
+						.translation("config.youkaishomecoming.common.marisa_spell.mirrorOrbitSpeed")
+						.defineInRange("mirrorOrbitSpeed", 0.02, 0.001, 0.5);
+				marisaMirrorAimSpeed = builder.comment("Maximum 3D aim change in radians per tick. A new random direction is selected only after reaching the previous direction.")
+						.translation("config.youkaishomecoming.common.marisa_spell.mirrorAimSpeed")
+						.defineInRange("mirrorAimSpeed", 0.02, 0.001, 0.5);
+			}
+			builder.pop();
 			builder.translation("config.youkaishomecoming.common.spell_market").push("spell_market");
 			{
 				spellMarketEnabled = builder.comment("Enable spell market browsing and server synchronization")

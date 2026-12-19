@@ -279,6 +279,11 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 		}
 	}
 
+	@Override
+	public void shoot(ShooterEntity shooter) {
+		shoot((Entity) shooter);
+	}
+
 	public void shoot(Entity danmaku) {
 		if (safetyTripped) return;
 		int total = localEntities.size() + pendingEntities.size();

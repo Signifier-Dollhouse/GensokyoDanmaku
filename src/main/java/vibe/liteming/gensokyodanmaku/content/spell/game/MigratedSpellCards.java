@@ -2721,69 +2721,71 @@ public class MigratedSpellCards {
 		return rumia(true);
 	}
 
-	/**
-	 * Marisa's entity card.  The old Java card selected among Master Spark,
-	 * Earth Light and Black Hole based on distance and health.  The data-driven
-	 * version keeps those three recognizable attacks and the same three health
-	 * bands while leaving movement and collision to the current runtime.
-	 */
+	/** Keep selection editable. Each selected attack starts on the following tick. */
 	public static SpellDefinition marisa() {
 		var id = rl("kirisame_marisa");
-		var phase0 = rl("kirisame_marisa/stage0");
-		var phase1 = rl("kirisame_marisa/stage1");
-		var phase2 = rl("kirisame_marisa/stage2");
+		var far = new SpellConditions.DistanceAbove(32);
+		var fast = new SpellConditions.TargetSpeed(.7, ">");
+		var chase = new SpellConditions.DistanceAbove(56);
+		// The old comparison promotes a float ratio to double before comparing with .1.
+		var last = new SpellConditions.HealthBelow(.1f);
+		var r0 = new SpellConditions.VariableCheck("roll0", "<", .3);
+		var spark = new SpellConditions.AndCondition(List.of(new SpellConditions.NotCondition(r0),
+				new SpellConditions.OrCondition(List.of(new SpellConditions.DistanceBelow(12),
+						new SpellConditions.VariableCheck("roll1", "<", .3),
+						new SpellConditions.AndCondition(List.of(far, new SpellConditions.NotCondition(fast)))))));
+		var earth = new SpellConditions.AndCondition(List.of(new SpellConditions.VariableCheck("earth", "==", 0),
+				new SpellConditions.OrCondition(List.of(r0, new SpellConditions.AndCondition(List.of(far, fast))))));
 
-		var masterSpark = new FireLaserAction(
-				DanmakuItems.Laser.LASER, DyeColor.YELLOW,
-				NumberProvider.constant(24), NumberProvider.constant(80),
-				NumberProvider.constant(0), NumberProvider.constant(0),
-				new AimMode.AimModes.Target(), OriginConfig.caster(),
-				Optional.of(new MoverConfigs.AttachedMoverConfig()),
-				1, 4, 1, Optional.of(0.5), Optional.of(0.5), Optional.empty(),
-				NumberProvider.constant(1), Optional.empty(), Optional.empty(), Optional.empty(), 1,
-				Optional.empty(), Optional.empty(), HitBehavior.DISCARD, HitBehavior.DISCARD);
-		var starBurst = new FireDanmakuAction(
-				DanmakuItems.Bullet.STAR, ColorProvider.constant(DyeColor.WHITE),
-				NumberProvider.constant(10), NumberProvider.constant(1.8), NumberProvider.constant(50),
-				NumberProvider.constant(0), NumberProvider.constant(360), NumberProvider.constant(0),
-				PatternType.RING, OriginConfig.caster(), new AimMode.AimModes.Target(),
-				Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), 1)
-				.withHitBehaviorEntity(HitBehavior.DISCARD)
-				.withHitBehaviorBlock(HitBehavior.DISCARD);
-		var blackHole = new FireDanmakuAction(
-				DanmakuItems.Bullet.SPARK, ColorProvider.constant(DyeColor.PURPLE),
-				NumberProvider.constant(24), NumberProvider.constant(0.6), NumberProvider.constant(100),
-				new NumberProviders.Mul(new NumberProviders.PhaseTick(), NumberProvider.constant(7)),
-				NumberProvider.constant(360), NumberProvider.constant(0), PatternType.RING,
-				OriginConfig.caster(), new AimMode.AimModes.Target(), Optional.empty(), Optional.empty(),
-				Optional.empty(), Optional.empty(), 1)
-				.withHitBehaviorEntity(HitBehavior.DISCARD)
-				.withHitBehaviorBlock(HitBehavior.DISCARD);
-
-		List<SpellAction> phase0Actions = List.of(
-				new SpellActions.ConditionalAction(new SpellConditions.TickInterval(100, 0), List.of(masterSpark), List.of()),
-				new SpellActions.ConditionalAction(new SpellConditions.TickInterval(20, 0), List.of(starBurst), List.of()),
-				new SpellActions.ConditionalAction(new SpellConditions.DistanceAbove(32), List.of(blackHole), List.of())
-		);
-		List<SpellAction> phase1Actions = List.of(
-				new SpellActions.ConditionalAction(new SpellConditions.TickInterval(80, 0), List.of(masterSpark, blackHole), List.of()),
-				new SpellActions.ConditionalAction(new SpellConditions.TickInterval(16, 0), List.of(starBurst), List.of())
-		);
-		List<SpellAction> phase2Actions = List.of(
-				new SpellActions.ConditionalAction(new SpellConditions.TickInterval(50, 0), List.of(masterSpark, blackHole), List.of()),
-				new SpellActions.ConditionalAction(new SpellConditions.TickInterval(10, 0), List.of(starBurst), List.of())
-		);
-
-		var p0 = new PhaseDefinition(phase0, List.of(), phase0Actions, List.of(), List.of(),
-				List.of(new Transition(new SpellConditions.HealthBelow(0.5f), phase1, TransitionMode.IMMEDIATE)));
-		var p1 = new PhaseDefinition(phase1, List.of(), phase1Actions, List.of(), List.of(),
-				List.of(new Transition(new SpellConditions.HealthBelow(0.1f), phase2, TransitionMode.IMMEDIATE)));
-		var p2 = new PhaseDefinition(phase2, List.of(), phase2Actions, List.of(), List.of(), List.of());
-		return new SpellDefinition(id,
-				new SpellDisplay(id.toLanguageKey("spell") + ".name", id.toLanguageKey("spell") + ".desc",
-						Optional.empty(), Optional.of(ResourceLocation.parse("touhou_little_maid:kirisame_marisa"))),
-				SpellItemForm.NONE, phase0, Map.of(phase0, withCasterSpellHealth(p0), phase1, withCasterSpellHealth(p1), phase2, withCasterSpellHealth(p2)),
-				DifficultyProfile.DEFAULT);
+		var first = new SpellActions.ConditionalAction(chase,
+				List.of(MarisaPatternAction.DASH_STAR, new SpellActions.SetVariable("cooldown", 140)),
+				List.of(new SpellActions.ConditionalAction(spark,
+						List.of(MarisaPatternAction.MASTER_SPARK, new SpellActions.SetVariable("cooldown", 100),
+								new SpellActions.SetVariable("earth", 0)),
+						List.of(new SpellActions.ConditionalAction(earth,
+								List.of(MarisaPatternAction.EARTH_LIGHT, new SpellActions.SetVariable("cooldown", 20),
+										new SpellActions.SetVariable("earth", 1)),
+								List.of(MarisaPatternAction.BLACK_HOLE, new SpellActions.SetVariable("cooldown", 150),
+										new SpellActions.SetVariable("earth", 0)))))));
+		// Phase two deliberately retains the extra long-range dash before the combo.
+		var second = List.<SpellAction>of(
+				new SpellActions.ConditionalAction(chase, List.of(MarisaPatternAction.DASH_STAR), List.of()),
+				new SpellActions.ConditionalAction(new SpellConditions.VariableCheck("roll2", "<", .4),
+						List.of(MarisaPatternAction.EARTH_LIGHT, MarisaPatternAction.MASTER_SPARK,
+								new SpellActions.SetVariable("cooldown", 100)),
+						List.of(MarisaPatternAction.DASH_STAR, MarisaPatternAction.BLACK_HOLE,
+								new SpellActions.SetVariable("cooldown", 150))));
+		var choose = List.<SpellAction>of(
+				new SpellActions.SetVariable("roll0", new NumberProviders.RandomRange(0, 1)),
+				new SpellActions.SetVariable("roll1", new NumberProviders.RandomRange(0, 1)),
+				new SpellActions.SetVariable("roll2", new NumberProviders.RandomRange(0, 1)),
+				new SpellActions.ConditionalAction(last,
+						List.of(MarisaPatternAction.BLACK_HOLE, MarisaPatternAction.MASTER_SPARK,
+								new SpellActions.SetVariable("cooldown", 200)),
+						List.of(new SpellActions.ConditionalAction(new SpellConditions.HealthAbove(.5f),
+								List.of(first), second))));
+		var tick = new SpellActions.ConditionalAction(new SpellConditions.DistanceBelow(Double.MAX_VALUE),
+				List.of(new SpellActions.ConditionalAction(new SpellConditions.AndCondition(List.of(last,
+						new SpellConditions.VariableCheck("entered_final", "==", 0))),
+						List.of(new SpellActions.SetVariable("entered_final", 1),
+								new SpellActions.SetVariable("cooldown", 50)),
+						List.of(new SpellActions.ConditionalAction(new SpellConditions.VariableCheck("cooldown", ">", 0),
+								List.of(new SpellActions.AddVariable("cooldown", -1)), choose)))),
+				List.of(new SpellActions.SetVariable("cooldown", 0)));
+		var actions = List.<SpellAction>of(MarisaPatternAction.ADVANCE, tick);
+		// Keep the existing GD phase IDs valid for saved editor references.
+		var phases = new LinkedHashMap<ResourceLocation, PhaseDefinition>();
+		var main = rl("kirisame_marisa/stage0");
+		var health = List.<SpellAction>of(new SetSpellHealthAction(SetSpellHealthAction.Mode.SET,
+				new NumberProviders.CasterMaxHealth(), NumberProvider.constant(0)));
+		phases.put(main, new PhaseDefinition(main, health, actions, List.of(), List.of(), List.of()));
+		for (int stage = 1; stage <= 2; stage++) {
+			var phaseId = rl("kirisame_marisa/stage" + stage);
+			phases.put(phaseId, new PhaseDefinition(phaseId, List.of(), actions, List.of(), List.of(), List.of()));
+		}
+		var display = new SpellDisplay(id.toLanguageKey("spell") + ".name",
+				id.toLanguageKey("spell") + ".desc", Optional.empty(), Optional.of(id));
+		return new SpellDefinition(id, display, SpellItemForm.NONE, main, phases, DifficultyProfile.DEFAULT);
 	}
 
 	private static SpellDefinition rumia(boolean ex) {

@@ -27,7 +27,9 @@ public final class SpellTestBootstrap {
 		}).toArray(java.net.URL[]::new);
 		try (var loader = new URLClassLoader(urls, test.getClassLoader()) {
 			@Override protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
-				if (!name.startsWith("vibe.liteming.gensokyodanmaku.") && !name.startsWith("dev.xkmc.danmakuapi.")) return super.loadClass(name, resolve);
+				// L2Serial resolves polymorphic NBT types through its own loader. Keep it with the movers.
+				if (!name.startsWith("vibe.liteming.gensokyodanmaku.") && !name.startsWith("dev.xkmc.danmakuapi.")
+						&& !name.startsWith("dev.xkmc.l2serial.")) return super.loadClass(name, resolve);
 				synchronized (getClassLoadingLock(name)) {
 					Class<?> type = findLoadedClass(name);
 					if (type == null) type = findClass(name);

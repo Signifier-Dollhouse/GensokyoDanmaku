@@ -155,6 +155,8 @@ def compileCertificationRuntimeTest = tasks.register('compileCertificationRuntim
     source files('src/test/java/vibe/liteming/gensokyodanmaku/content/spell/SpellTestBootstrap.java',
             'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/ProjectileTestAccess.java',
             'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/runtime/CertificationRuntimeTest.java',
+            'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/runtime/SpellWiringTest.java',
+            'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/preview/WiringEditorTest.java',
             'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/certification/CertificationQuoteTest.java',
             'src/test/java/vibe/liteming/gensokyodanmaku/content/spell/certification/CertificationStorageTest.java',
             'src/test/java/vibe/liteming/gensokyodanmaku/content/item/danmaku/ProxyStartTest.java')
@@ -182,6 +184,16 @@ tasks.register('runCertificationRuntimeTest', JavaExec) {
     javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     classpath = files(projectileTestClasses) + certificationTestClasspath
     mainClass = 'vibe.liteming.gensokyodanmaku.content.spell.runtime.CertificationRuntimeTest'
+    maxHeapSize = '512m'
+}
+
+tasks.register('runSpellWiringTest', JavaExec) {
+    group = 'verification'
+    description = 'Check spell editor, trajectory, timing and callback contracts.'
+    dependsOn prepareProjectileTestAccess
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    classpath = files(projectileTestClasses) + certificationTestClasspath
+    mainClass = 'vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellWiringTest'
     maxHeapSize = '512m'
 }
 

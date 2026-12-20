@@ -1,11 +1,9 @@
 package vibe.liteming.gensokyodanmaku.content.spell.definition;
 
-import com.electronwill.nightconfig.core.CommentedConfig;
 import com.google.gson.JsonParser;
 import vibe.liteming.gensokyodanmaku.content.spell.SpellTestBootstrap;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellActions;
 import vibe.liteming.gensokyodanmaku.content.spell.condition.SpellConditions;
-import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,9 +17,6 @@ public final class SpellJsonCheckerTest {
 		if (SpellTestBootstrap.enter(SpellJsonCheckerTest.class, args)) return;
 		net.minecraft.SharedConstants.tryDetectVersion();
 		net.minecraft.server.Bootstrap.bootStrap();
-		var config = CommentedConfig.inMemory();
-		YHModConfig.COMMON_SPEC.correct(config);
-		YHModConfig.COMMON_SPEC.setConfig(config);
 		var scarlet = SpellJsonChecker.check(scarletGungnirDraft());
 		check("complete reported Scarlet Gungnir draft is clean: " + scarlet.feedback(), scarlet.clean());
 		conditionDefaults();

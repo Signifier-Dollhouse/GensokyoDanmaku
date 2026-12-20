@@ -35,7 +35,8 @@ public final class GDMBullets {
 	@SuppressWarnings("unchecked")
 	private static final ItemEntry<DanmakuItem>[][] ITEMS = new ItemEntry[Shape.values().length][DyeColor.values().length];
 
-	static {
+	// Spell codecs can resolve bullet names before the item registry is available.
+	public static void register() {
 		for (Shape shape : Shape.values()) {
 			for (DyeColor color : DyeColor.values()) {
 				ITEMS[shape.ordinal()][color.ordinal()] = GensokyoDanmaku.REGISTRATE
@@ -44,8 +45,6 @@ public final class GDMBullets {
 			}
 		}
 	}
-
-	public static void register() {}
 
 	public static DanmakuBullet[] values() {
 		return Stream.concat(Arrays.stream(DanmakuItems.Bullet.values()), Arrays.stream(Shape.values()))

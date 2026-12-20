@@ -3,8 +3,9 @@ package gen;
 import com.google.gson.JsonParser;
 import com.mojang.serialization.JsonOps;
 import dev.xkmc.fastprojectileapi.entity.ProjectileMovement;
-import vibe.liteming.gensokyodanmaku.content.entity.danmaku.DanmakuHelper;
-import vibe.liteming.gensokyodanmaku.content.entity.danmaku.HitBehavior;
+import dev.xkmc.danmakuapi.content.entity.DanmakuHelper;
+import dev.xkmc.danmakuapi.content.spell.mover.*;
+import vibe.liteming.gensokyodanmaku.content.spell.action.HitBehavior;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.LaserBlockHitEffect;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.MoverConfig;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.MoverConfigs;
@@ -39,10 +40,10 @@ public class PilotPredictTest {
 		testRotateMoverPrediction();
 		testTranslateMoverAimPrediction();
 		testTranslateMoverLocalSpace();
-		testTranslateMoverCodec();
+		testFormulaMoverCodec();
 		testFixedDirLaunchDirection();
 		testHomingMoverSteering();
-		testHomingMoverCodec();
+		testTracingMoverCodec();
 		testPreviewTargetSurface();
 		testFormulaMoverPrediction();
 		testOrbitalMoverPrediction();
@@ -154,7 +155,7 @@ public class PilotPredictTest {
 					.add(new Vec3(0.1, 0, 0).scale(t * t * 0.5));
 			Vec3 actual = rect.pos(t);
 			approx("pos(t) t=" + t, actual, expected, 1e-8);
-			var info = new MoverInfo(0, Vec3.ZERO, Vec3.ZERO, null, null).offsetTime(t);
+			var info = new MoverInfo(0, Vec3.ZERO, Vec3.ZERO, null).offsetTime(t);
 			approx("pos(info) t=" + t, rect.pos(info), expected, 1e-8);
 		}
 		System.out.println();
@@ -206,7 +207,7 @@ public class PilotPredictTest {
 		System.out.println("[T1 ZeroMover position constant]");
 		var zero = new ZeroMover(new Vec3(1, 0, 0), new Vec3(1, 0, 0), 0);
 		for (int t = 0; t <= 10; t++) {
-			var info = new MoverInfo(t, Vec3.ZERO, Vec3.ZERO, null, null);
+			var info = new MoverInfo(t, Vec3.ZERO, Vec3.ZERO, null);
 			var move = zero.move(info);
 			approx("t=" + t + " vel", move.vec(), Vec3.ZERO, 1e-8);
 		}
@@ -221,7 +222,7 @@ public class PilotPredictTest {
 		var rotate = new RotateMover(new Vec3(1, 0, 0), 15.0);
 		Vec3 prev = null;
 		for (int t = 0; t <= 10; t++) {
-			var info = new MoverInfo(t, Vec3.ZERO, Vec3.ZERO, null, null);
+			var info = new MoverInfo(t, Vec3.ZERO, Vec3.ZERO, null);
 			var move = rotate.move(info);
 			approx("t=" + t + " vel", move.vec(), Vec3.ZERO, 1e-8);
 			// Deterministic: same tick → same rot
@@ -342,19 +343,19 @@ public class PilotPredictTest {
 		System.out.println();
 	}
 
-	private static void testTranslateMoverCodec() {
-		System.out.println("[TranslateMover codec]");
-		var legacyJson = JsonParser.parseString("{\"type\":\"translate\",\"x\":\"1\"}");
-		MoverConfig legacy = MoverConfig.CODEC.parse(JsonOps.INSTANCE, legacyJson).result().orElse(null);
-		check("legacy translate defaults to world space",
-				legacy instanceof MoverConfigs.TranslateMoverConfig t && "world".equals(t.space()));
+	private static void testFormulaMoverCodec() {
+		System.out.println("[Formula mover codec]");
+		var worldJson = JsonParser.parseString("{\"type\":\"formula\",\"x\":\"1\"}");
+		MoverConfig world = MoverConfig.CODEC.parse(JsonOps.INSTANCE, worldJson).result().orElse(null);
+		check("formula defaults to world space",
+				world instanceof MoverConfigs.FormulaMoverConfig t && "world".equals(t.space()));
 
-		var localJson = JsonParser.parseString("{\"type\":\"translate\",\"space\":\"local\",\"x\":\"tick\",\"y\":\"sin_deg(tick * 4)\"}");
+		var localJson = JsonParser.parseString("{\"type\":\"formula\",\"space\":\"local\",\"x\":\"tick\",\"y\":\"sin_deg(tick * 4)\"}");
 		MoverConfig local = MoverConfig.CODEC.parse(JsonOps.INSTANCE, localJson).result().orElse(null);
-		check("local translate decodes", local instanceof MoverConfigs.TranslateMoverConfig t
+		check("local formula decodes", local instanceof MoverConfigs.FormulaMoverConfig t
 				&& "local".equals(t.space()) && t.x().equals("tick"));
 		var encoded = local == null ? null : MoverConfig.CODEC.encodeStart(JsonOps.INSTANCE, local).result().orElse(null);
-		check("local translate round-trips space and formulas",
+		check("local formula round-trips space and formulas",
 				encoded != null && encoded.toString().contains("\"space\":\"local\"")
 						&& encoded.toString().contains("sin_deg(tick * 4)"));
 		System.out.println();
@@ -362,12 +363,12 @@ public class PilotPredictTest {
 
 	private static void testFixedDirLaunchDirection() {
 		System.out.println("[FixedDirMover launch direction]");
-		var config = new MoverConfigs.FixedDirMoverConfig(
-				new MoverConfigs.AccelerationConfig(Vec3.ZERO));
+		var config = new MoverConfigs.FacingConfig(
+				new MoverConfigs.AccelerationConfig(Vec3.ZERO), vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProvider.constant(0));
 		Vec3 launch = new Vec3(1, 0, 0);
 		Vec3 base = new Vec3(0, 0, 1);
 		DanmakuMover mover = config.create(Vec3.ZERO, launch, base);
-		var movement = mover.move(new MoverInfo(1, Vec3.ZERO, launch, null, null));
+		var movement = mover.move(new MoverInfo(1, Vec3.ZERO, launch, null));
 		approx("fixed direction follows final launch vector", movement.rot(), ProjectileMovement.of(launch).rot(), 1e-8);
 		approx("inner mover displacement is preserved", movement.vec(), launch, 1e-8);
 		System.out.println();
@@ -379,37 +380,37 @@ public class PilotPredictTest {
 		System.out.println("[HomingMover steering]");
 		var homing = new HomingMover(new Vec3(1, 0, 0), 1, 10, 2,
 				null, new Vec3(0, 0, 20));
-		var delayed = homing.move(new MoverInfo(1, Vec3.ZERO, new Vec3(1, 0, 0), null, null));
+		var delayed = homing.move(new MoverInfo(1, Vec3.ZERO, new Vec3(1, 0, 0), null));
 		approx("delay preserves heading", delayed.vec(), new Vec3(1, 0, 0), 1e-8);
 
-		var turned = homing.move(new MoverInfo(3, Vec3.ZERO, delayed.vec(), null, null));
+		var turned = homing.move(new MoverInfo(3, Vec3.ZERO, delayed.vec(), null));
 		double angle = Math.toRadians(10);
 		approx("turn is angle-limited", turned.vec(), new Vec3(Math.cos(angle), 0, Math.sin(angle)), 1e-8);
 		approx("configured speed is preserved", turned.vec().length(), 1, 1e-8);
 
 		var opposite = new HomingMover(new Vec3(1, 0, 0), 0.5, 5, 0,
 				null, new Vec3(-10, 0, 0));
-		var oppositeTurn = opposite.move(new MoverInfo(1, Vec3.ZERO, new Vec3(0.5, 0, 0), null, null));
+		var oppositeTurn = opposite.move(new MoverInfo(1, Vec3.ZERO, new Vec3(0.5, 0, 0), null));
 		check("opposite target remains finite", Double.isFinite(oppositeTurn.vec().x)
 				&& Double.isFinite(oppositeTurn.vec().y) && Double.isFinite(oppositeTurn.vec().z));
 		approx("opposite turn preserves speed", oppositeTurn.vec().length(), 0.5, 1e-8);
 
 		var fallback = new HomingMover(new Vec3(0, 0, 1), 1, 20, 0,
 				null, new Vec3(0, 0, 10));
-		fallback.move(new MoverInfo(1, Vec3.ZERO, new Vec3(0, 0, 1), null, null));
+		fallback.move(new MoverInfo(1, Vec3.ZERO, new Vec3(0, 0, 1), null));
 		var afterPassing = fallback.move(new MoverInfo(12, new Vec3(0, 0, 11),
-				new Vec3(0, 0, 1), null, null));
+				new Vec3(0, 0, 1), null));
 		approx("fixed fallback does not circle back", afterPassing.vec(), new Vec3(0, 0, 1), 1e-8);
 		System.out.println();
 	}
 
-	private static void testHomingMoverCodec() {
-		System.out.println("[HomingMover codec]");
-		var json = JsonParser.parseString("{\"type\":\"homing\",\"speed\":0.45,\"turn_rate\":6,\"delay\":8}");
+	private static void testTracingMoverCodec() {
+		System.out.println("[Tracing mover codec]");
+		var json = JsonParser.parseString("{\"type\":\"tracing\",\"speed\":0.45,\"turn_rate\":6,\"delay\":8}");
 		MoverConfig decoded = MoverConfig.CODEC.parse(JsonOps.INSTANCE, json).result().orElse(null);
-		check("homing JSON decodes", decoded instanceof MoverConfigs.HomingMoverConfig);
+		check("tracing JSON decodes", decoded instanceof MoverConfigs.TracingConfig);
 		var encoded = decoded == null ? null : MoverConfig.CODEC.encodeStart(JsonOps.INSTANCE, decoded).result().orElse(null);
-		check("homing JSON round-trips", encoded != null && encoded.toString().contains("\"homing\""));
+		check("tracing JSON round-trips", encoded != null && encoded.toString().contains("\"tracing\""));
 		System.out.println();
 	}
 
@@ -478,7 +479,7 @@ public class PilotPredictTest {
 
 	private static void testMoverInfoOffsetTime() {
 		System.out.println("[MoverInfo.offsetTime]");
-		var base = new MoverInfo(5, new Vec3(1, 2, 3), new Vec3(0.1, 0, 0), null, null);
+		var base = new MoverInfo(5, new Vec3(1, 2, 3), new Vec3(0.1, 0, 0), null);
 		var off = base.offsetTime(7);
 		check("tick +7", off.tick() == 12);
 		approx("prevPos frozen", off.prevPos(), base.prevPos(), 1e-12);
@@ -571,7 +572,7 @@ public class PilotPredictTest {
 		var provider = new MoverExactProvider();
 		check("null entity not supported", !provider.supports(null));
 		check("null capture null", provider.capture(null, 10) == null);
-		// FixedDirMover / CompositeMover / LayeredMover / Attached* are not TargetPosMover
+		// Facing delegates prediction to the inner path. Steering is not tick-pure.
 		DanmakuMover fixed = new FixedDirMover();
 		check("FixedDirMover not TargetPos", !(fixed instanceof TargetPosMover));
 		DanmakuMover homing = new HomingMover(new Vec3(1, 0, 0), 0.45, 6, 0,

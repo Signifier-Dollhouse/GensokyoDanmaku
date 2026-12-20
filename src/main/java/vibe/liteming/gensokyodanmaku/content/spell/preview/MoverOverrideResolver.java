@@ -23,12 +23,7 @@ public final class MoverOverrideResolver {
 	}
 
 	private static final Set<String> POSITION_CONTROLLING = Set.of(
-			"polar", "bezier", "multi_bezier", "spline", "formula",
-			"orbital", "translate", "homing", "zero"
-	);
-
-	private static final Set<String> ATTACHED_TYPES = Set.of(
-			"attached", "attached_free_rot"
+			"bezier", "spline", "formula", "orbital", "tracing", "zero"
 	);
 
 	/**
@@ -43,6 +38,8 @@ public final class MoverOverrideResolver {
 	private static Set<OverriddenParam> resolveConfig(MoverConfig config) {
 		String type = MoverConfigs.getTypeId(config);
 		if (type == null) return Collections.emptySet();
+
+		if (config.motion() != config) return resolveConfig(config.motion());
 
 		// Composite: union of all segment overrides
 		if (config instanceof MoverConfigs.CompositeMoverConfig composite) {
@@ -63,7 +60,7 @@ public final class MoverOverrideResolver {
 		}
 
 		// Attached types: override speed + origin offsets
-		if (ATTACHED_TYPES.contains(type)) {
+		if ("attached".equals(type)) {
 			return EnumSet.of(
 					OverriddenParam.SPEED,
 					OverriddenParam.OFFSET_X,
@@ -77,7 +74,7 @@ public final class MoverOverrideResolver {
 			return EnumSet.of(OverriddenParam.SPEED);
 		}
 
-		// Non-overriding types (acceleration, deceleration, rotate, fixed_dir, space_rotation)
+		// Non-overriding types (acceleration, deceleration)
 		// and unrecognized types: no override
 		return Collections.emptySet();
 	}

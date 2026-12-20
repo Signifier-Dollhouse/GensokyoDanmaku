@@ -51,7 +51,7 @@ public class LayeredMover extends TargetPosMover {
 		Vec3 totalOffset = Vec3.ZERO;
 
 		for (DanmakuMover layer : layers) {
-			if (layer instanceof TargetPosMover tpm) {
+			if (FixedDirMover.pathOf(layer) instanceof TargetPosMover tpm) {
 				// Position-based mover: offset = pos(tick) - origin
 				// Since all sub-movers are created with the same origin,
 				// pos(tick) - origin gives the pure displacement from that layer.
@@ -63,5 +63,20 @@ public class LayeredMover extends TargetPosMover {
 		}
 
 		return origin.add(totalOffset);
+	}
+
+	Vec3 overrideAt(int tick) {
+		for (var layer : layers) {
+			var facing = FixedDirMover.overrideAt(layer, tick);
+			if (facing != null) return facing;
+		}
+		return null;
+	}
+
+	@Override
+	public ProjectileMovement move(MoverInfo info) {
+		var facing = overrideAt(info.tick());
+		if (facing == null) return super.move(info);
+		return new ProjectileMovement(pos(info).subtract(info.prevPos()), ProjectileMovement.of(facing).rot());
 	}
 }

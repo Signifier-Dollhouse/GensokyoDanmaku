@@ -51,7 +51,7 @@ public class MarisaItemSpell extends PlayerItemSpell {
 			if (tick == 0) {
 				var e = holder.prepareLaser(1, cen, target.normalize(), 80,
 						DanmakuItems.Laser.LASER, DyeColor.YELLOW);
-				e.setupTime(20, 1, 1, 1);
+				e.setupTime(20, 1, 0, 2); // 23 ticks, warning only
 				e.mover = new AttachedFreeRotMover();
 				holder.shoot(e);
 			}

@@ -167,6 +167,7 @@ public record SpawnShooterAction(
 
     @Override
     public void execute(SpellContext ctx) {
+        if (mover.isPresent() && mover.get().missingVector(ctx)) return;
         Vec3 spawnPos = origin.resolve(ctx);
         var settings = new PatternEmitter.Settings(count, speed, angleOffset, spread, elevation, pattern,
                 aimMode, origin.rotation(), outerCount, tiltAngle, groupRotation, randomAxis);
@@ -185,14 +186,16 @@ public record SpawnShooterAction(
             entity.setup(holder.self(), null, data, shooterSpell);
         }
         entity.inheritDamageFrom(holder);
-        entity.setPos(spawnPos);
+        Vec3 start = spawnPos;
         if (vel.lengthSqr() > 1e-8) entity.setDeltaMovement(vel);
         if (mover.isPresent()) {
             Vec3 casterPos = holder.self() != null ? holder.self().position() : spawnPos;
             MoverConfig moverConfig = mover.get();
             Vec3 targetPos = moverConfig.resolveTargetPos(ctx, spawnPos);
             entity.mover = moverConfig.create(ctx, spawnPos, vel, baseDir, targetPos, casterPos);
+            start = MoverConfig.spawnPosition(entity.mover, spawnPos, vel);
         }
+        entity.setPos(start);
         ysm.apply(entity);
         if (holder instanceof LivingCardHolder lch) lch.shoot(entity);
         else holder.self().level().addFreshEntity(entity);

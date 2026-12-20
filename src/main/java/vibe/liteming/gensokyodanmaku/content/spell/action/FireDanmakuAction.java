@@ -250,6 +250,7 @@ public record FireDanmakuAction(
 
 	@Override
 	public void execute(SpellContext ctx) {
+		if (mover.isPresent() && mover.get().missingVector(ctx)) return;
 		CardHolder holder = ctx.holder();
 		int life = (int) lifetime.get(ctx);
 		if (launchVectors.isPresent()) {
@@ -257,6 +258,7 @@ public record FireDanmakuAction(
 			// The track already computed the full velocity, including its magnitude.
 			// Do not re-aim, normalise or apply difficulty a second time.
 			var launch = launchVectors.get();
+			if (!track.hasVector(launch.position()) || !track.hasVector(launch.velocity())) return;
 			Vec3 pos = track.vector(launch.position());
 			Vec3 velocity = track.vector(launch.velocity()).scale(speed.get(ctx));
 			int shots = (int) count.get(ctx);
@@ -300,7 +302,7 @@ public record FireDanmakuAction(
 		DanmakuEntityHelper.getOrCreate(danmaku).color = resolvedColor;
 		DanmakuEntityHelper.getOrCreate(danmaku).callbackLifetime = life;
 		DanmakuEntityHelper.getOrCreate(danmaku).callbackSpread = resolvedSpread;
-		danmaku.setPos(originPos);
+		Vec3 spawn = originPos;
 		// Apply per-action damage type override
 		if (damageType.isPresent()) {
 			DanmakuEntityHelper.getOrCreate(danmaku).damageTypeOverride = damageType.get();
@@ -311,26 +313,28 @@ public record FireDanmakuAction(
 			MoverConfig moverConfig = mover.get();
 			Vec3 targetPos = moverConfig.resolveTargetPos(ctx, originPos);
 			danmaku.mover = moverConfig.create(ctx, originPos, dir, baseDir, targetPos, casterPos);
+			spawn = MoverConfig.spawnPosition(danmaku.mover, originPos, dir);
 		}
+		danmaku.setPos(spawn);
 		if (onExpiry.isPresent()) {
-			var expiryAction = new DataDrivenTrailAction(onExpiry.get(), ctx.runtime(), ctx.definition());
+			var expiryAction = new DataDrivenTrailAction(onExpiry.get(), ctx);
 			expiryAction.setup(holder);
 			danmaku.afterExpiry = expiryAction;
 			DanmakuEntityHelper.getOrCreate(danmaku).onExpiry = expiryAction;
 		}
 		if (onTrail.isPresent()) {
-			var trailAction = new DataDrivenTrailAction(onTrail.get(), ctx.runtime(), ctx.definition());
+			var trailAction = new DataDrivenTrailAction(onTrail.get(), ctx);
 			trailAction.setup(holder);
 			DanmakuEntityHelper.getOrCreate(danmaku).onTrail = trailAction;
 			DanmakuEntityHelper.getOrCreate(danmaku).trailInterval = Math.max(1, trailInterval);
 		}
 		if (onHitEntity.filter(actions -> !actions.isEmpty()).isPresent()) {
-			var hitAction = new DataDrivenTrailAction(onHitEntity.get(), ctx.runtime(), ctx.definition());
+			var hitAction = new DataDrivenTrailAction(onHitEntity.get(), ctx);
 			hitAction.setup(holder);
 			DanmakuEntityHelper.getOrCreate(danmaku).onHitEntity = hitAction;
 		}
 		if (onHitBlock.filter(actions -> !actions.isEmpty()).isPresent()) {
-			var hitAction = new DataDrivenTrailAction(onHitBlock.get(), ctx.runtime(), ctx.definition());
+			var hitAction = new DataDrivenTrailAction(onHitBlock.get(), ctx);
 			hitAction.setup(holder);
 			DanmakuEntityHelper.getOrCreate(danmaku).onHitBlock = hitAction;
 		}

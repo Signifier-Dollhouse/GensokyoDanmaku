@@ -101,13 +101,8 @@ public final class RuntimeDanmakuSupport {
 		if (action == null || !action.hasRuntimeContext()) return;
 		Vec3 position = source.position();
 		Vec3 velocity = source.getDeltaMovement();
-		var callback = flightCallback(ProjectileCallbackContext.Kind.EXPIRY, source, position, velocity, position);
+		var callback = flightCallback(ProjectileCallbackContext.Kind.EXPIRY, source, position, velocity, position, null);
 		action.execute(action.cachedHolder(), callback);
-	}
-
-	static void runTrailBeforeMove(SimplifiedProjectile source) {
-		if (source.level().isClientSide()) return;
-		runTrail(source);
 	}
 
 	static void runTrailForFlight(SimplifiedProjectile source, Vec3 start, Vec3 incoming, Vec3 end) {
@@ -115,39 +110,12 @@ public final class RuntimeDanmakuSupport {
 	}
 
 	static void runTrailForFlight(SimplifiedProjectile source, Vec3 start, Vec3 incoming, Vec3 end, Vec3 clippedEnd) {
-		if (source.level().isClientSide()) return;
 		var data = DanmakuEntityHelper.get(source);
-		var action = data == null ? null : data.onTrail;
-		if (action == null || !action.hasRuntimeContext() || source.tickCount <= 0
-				|| source.tickCount % Math.max(1, data.trailInterval) != 0) return;
+		if (data == null || data.onTrail == null || !data.trailDue(source.level().isClientSide(), source.tickCount)) return;
+		var action = data.onTrail;
+		if (!action.hasRuntimeContext()) return;
 		action.execute(action.cachedHolder(), flightCallback(ProjectileCallbackContext.Kind.TRAIL,
 				source, start, incoming, end, clippedEnd));
-	}
-
-	/** Explicit editor simulation path; live client projectiles never call this. */
-	public static void runPreviewTrailBeforeMove(SimplifiedProjectile source) {
-		if (!source.level().isClientSide()) return;
-		runTrail(source);
-	}
-
-	private static void runTrail(SimplifiedProjectile source) {
-		var data = DanmakuEntityHelper.get(source);
-		DataDrivenTrailAction action = data == null ? null : data.onTrail;
-		if (action == null || !action.hasRuntimeContext()) return;
-		int interval = Math.max(1, data.trailInterval);
-		// ServerLevel and VirtualDanmakuHolder both advance age before tick().
-		int age = source.tickCount;
-		if (age <= 0 || age % interval != 0) return;
-		Vec3 position = source.position();
-		Vec3 velocity = source.getDeltaMovement();
-		var callback = flightCallback(ProjectileCallbackContext.Kind.TRAIL, source,
-				position, velocity, position.add(velocity));
-		action.execute(action.cachedHolder(), callback);
-	}
-
-	private static ProjectileCallbackContext flightCallback(ProjectileCallbackContext.Kind kind,
-			SimplifiedProjectile source, Vec3 position, Vec3 velocity, Vec3 movementEnd) {
-		return flightCallback(kind, source, position, velocity, movementEnd, null);
 	}
 
 	private static ProjectileCallbackContext flightCallback(ProjectileCallbackContext.Kind kind,

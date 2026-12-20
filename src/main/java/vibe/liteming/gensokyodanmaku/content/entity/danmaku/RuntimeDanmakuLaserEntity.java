@@ -3,6 +3,7 @@ package vibe.liteming.gensokyodanmaku.content.entity.danmaku;
 import dev.xkmc.danmakuapi.content.entity.ItemLaserEntity;
 import dev.xkmc.danmakuapi.content.spell.mover.*;
 import vibe.liteming.gensokyodanmaku.content.spell.mover.CompositeMover;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.FixedDirMover;
 import dev.xkmc.fastprojectileapi.entity.ProjectileMovement;
 import dev.xkmc.fastprojectileapi.collision.LaserHitHelper;
 import dev.xkmc.l2serial.serialization.marker.SerialClass;
@@ -53,8 +54,8 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 		return owner;
 	}
 
-	private boolean blockCollision = true;
-	private boolean entityCollision = true;
+	@SerialField private boolean blockCollision = true;
+	@SerialField private boolean entityCollision = true;
 	private boolean erased;
 	private boolean inTick;
 	private final LaserFlight flight = new LaserFlight();
@@ -63,7 +64,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 	// A one-shot CONTINUE remains authoritative on subsequent overlap ticks.
 	private boolean hitCallbackContinues;
 	private boolean projectionDirty;
-	@SerialField private int configuredLifetime;
+	@SerialField private boolean collisionConfigured;
 	@SerialField private double wallDistance = -1;
 	@SerialField private ProjectileVisualScale visualScale = new ProjectileVisualScale();
 	@SerialField private ProjectileModel ysmProjectile = new ProjectileModel();
@@ -79,11 +80,11 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 
 	/** Seed absolute trajectories before spawn serialization, matching YH. */
 	public void initializeMoverAtSpawn() {
-		if (!(mover instanceof TargetPosMover targetMover)) return;
+		if (!(FixedDirMover.pathOf(mover) instanceof TargetPosMover targetMover)) return;
 		Vec3 velocity = getDeltaMovement();
 		Vec3 start = targetMover.pos(new MoverInfo(0, beamStart(), velocity, this));
 		setBeamStart(start);
-		ProjectileMovement first = targetMover.move(new MoverInfo(1, start, velocity, this));
+		ProjectileMovement first = mover.move(new MoverInfo(1, start, velocity, this));
 		setDeltaMovement(first.vec());
 		setXRot((float) Math.toDegrees(first.rot().x()));
 		setYRot((float) Math.toDegrees(first.rot().y()));
@@ -102,7 +103,7 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 	public void setDelayedMover(float v0, float v1, int prepare, int setup) {
 		Vec3 direction = getForward();
 		Vec3 start = beamStart();
-		var delayed = new CompositeMover();
+		var delayed = new CompositeMover(start);
 		delayed.add(prepare, new ZeroMover(direction, direction, prepare));
 		delayed.add(setup, new RectMover(start, direction.scale(v0), Vec3.ZERO));
 		delayed.add(life, new RectMover(start.add(direction.scale(v0 * setup)), direction.scale(v1), Vec3.ZERO));
@@ -156,10 +157,6 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 
 	public RuntimeDanmakuLaserEntity(EntityType<? extends ItemLaserEntity> type, Level level) { super(type, level); }
 	public RuntimeDanmakuLaserEntity(EntityType<? extends ItemLaserEntity> type, LivingEntity owner, Level level) { super(type, owner, level); }
-	@Override public void setup(float damage, int life, float length, boolean bypassWall, Vec3 initVec) {
-		configuredLifetime = life;
-		super.setup(damage, life, length, bypassWall, initVec);
-	}
 
 	@Override
 	public void readSpawnData(net.minecraft.network.RegistryFriendlyByteBuf buffer) {
@@ -179,11 +176,17 @@ public class RuntimeDanmakuLaserEntity extends ItemLaserEntity implements Retain
 		// client has no callback data, so probing walls there would clip a laser
 		// that the server has already resolved as CONTINUE (or leave a DISCARD
 		// laser visible until the next prediction tick).
-		return !level().isClientSide() && blockCollision && super.checkBlockHit();
+		return !level().isClientSide() && blockCollision && (collisionConfigured || super.checkBlockHit());
 	}
-	@Override public boolean checkEntityHit() { return entityCollision && super.checkEntityHit(); }
+	/** The final movement still participates in collision before natural expiry. */
+	public boolean isFinalFlightTick() {
+		return tickCount == life && !erased;
+	}
+
+	@Override public boolean checkEntityHit() { return entityCollision && vibe.liteming.gensokyodanmaku.content.spell.action.LaserTiming.canHit(tickCount, start, end); }
 	public void configureCollision(boolean collideBlocks, boolean collideEntities) {
-		setup(damage, configuredLifetime, (float) getLength(), !collideBlocks, getDeltaMovement());
+		// A stationary beam has zero translation. Re-running setup with it would reset aim and timing.
+		collisionConfigured = true;
 		blockCollision = collideBlocks;
 		entityCollision = collideEntities;
 	}

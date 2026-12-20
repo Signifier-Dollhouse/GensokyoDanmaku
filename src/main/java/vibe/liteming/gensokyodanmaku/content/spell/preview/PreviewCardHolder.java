@@ -1,6 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.spell.preview;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.DanmakuEntityHelper;
 import vibe.liteming.gensokyodanmaku.content.entity.danmaku.LaserBlockHitEffect;
+import vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity;
 import vibe.liteming.gensokyodanmaku.content.spell.action.DataDrivenTrailAction;
 
 import vibe.liteming.gensokyodanmaku.content.spell.spellcard.LivingCardHolder;
@@ -230,7 +231,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 
 	@Override
 	public ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 vec, float len, DanmakuLaser type, DyeColor color) {
-		ItemLaserEntity laser = new vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity(
+		ItemLaserEntity laser = new RuntimeDanmakuLaserEntity(
 				GDMEntities.RUNTIME_LASER.get(), fakeCaster, level);
 		laser.setItem(type.get(color).asStack());
 		laser.setup(4.0f, life, len, true, vec);
@@ -292,6 +293,8 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 			return;
 		}
 		PreviewProjectileMetadata.setSourceActionIndex(danmaku, currentSpawningActionIndex);
+		if (danmaku instanceof SimplifiedProjectile)
+			DanmakuEntityHelper.getOrCreate(danmaku).previewFlight = true;
 		if (danmaku instanceof ShooterEntity shooter) {
 			shooter.setOldPosAndRot();
 			shooter.yBodyRotO = shooter.yBodyRot;
@@ -379,16 +382,15 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 				// Replicate ClientDanmakuCache.tick() behavior exactly
 				sp.setOldPosAndRot();
 				++sp.tickCount;
-				if (sp.isValid()) {
-					vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuSupport
-							.runPreviewTrailBeforeMove(sp);
-				}
 				sp.tick();
 				if (!sp.isValid()) {
+					// The last active tick can also be the expiry tick (including lifetime 1).
+					boolean finalBeam = sp instanceof RuntimeDanmakuLaserEntity beam && beam.isFinalFlightTick();
+					if (finalBeam) detectProjectileHits(sp);
 					// ClientLevel never invokes terminate(). Keep natural expiry separate
 					// from explicit discard/expire and run each callback once.
 					if (e instanceof ItemBulletEntity bullet) bulletState(bullet).runPreviewNaturalExpiry();
-					else if (e instanceof ItemLaserEntity laser) {
+					else if (e instanceof ItemLaserEntity laser && (finalBeam || !(laser instanceof RuntimeDanmakuLaserEntity))) {
 						getLaserState(laser).runExpiry(this, laser, createPreviewLaserExpiryContext(
 								laser, previewBeamStart(laser), laser.getDeltaMovement()));
 					}
@@ -422,42 +424,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 			Entity entity = localEntities.get(i);
 			if (!(entity instanceof SimplifiedProjectile projectile) || projectile.tickCount <= 0) continue;
 			if (projectile instanceof ItemBulletEntity bullet && bulletState(bullet).isHolding()) continue;
-			List<PreviewHit> hits = new ArrayList<>(2);
-			// Match the live projectile path: a pass-through projectile must not
-			// spend time searching for a clipped endpoint.  This is especially
-			// important for lasers with the default CONTINUE behavior and no hook.
-			java.util.Optional<PreviewHit> blockHit = shouldProbeBlock(projectile)
-					? findTargetHit(projectile, getBlockTargetCollisionBox(), PreviewTarget.HitType.BLOCK)
-					: java.util.Optional.empty();
-			if (projectile instanceof ItemLaserEntity laser) {
-				laser.earlyTerminate = blockHit.map(hit -> Math.sqrt(hit.distanceSqr())).orElse(-1.0);
-				if (laser instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity runtimeLaser) {
-					runtimeLaser.applyWallProjection(laser.earlyTerminate);
-				}
-			}
-			if (!entityHitProjectiles.contains(projectile)) {
-				findTargetHit(projectile, getEntityTargetCollisionBox(), PreviewTarget.HitType.ENTITY)
-						.ifPresent(hits::add);
-			}
-			if (blockHit.isPresent()) {
-				PreviewHit bh = blockHit.get();
-				BlockContactState contact = blockContactStates.get(projectile);
-				// Debounce block hit on the same contact surface within the same tick / recent contact
-				boolean isSameContact = contact != null && contact.lastHitTick == projectile.tickCount && contact.lastNormal.dot(bh.normal()) > 0.9;
-				if (!isSameContact) {
-					hits.add(bh);
-				}
-			}
-			hits.sort(java.util.Comparator.comparingDouble(PreviewHit::distanceSqr));
-			for (PreviewHit hit : hits) {
-				if (!projectile.isValid()) break;
-				if (hit.type() == PreviewTarget.HitType.ENTITY) {
-					entityHitProjectiles.add(projectile);
-				} else {
-					blockContactStates.put(projectile, new BlockContactState(projectile.tickCount, hit.normal()));
-				}
-				handlePreviewTargetHit(projectile, hit);
-			}
+			detectProjectileHits(projectile);
 		}
 		localEntities.removeIf(entity -> {
 			if (entity instanceof SimplifiedProjectile projectile && !projectile.isValid()) {
@@ -466,6 +433,45 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 			}
 			return false;
 		});
+	}
+
+	private void detectProjectileHits(SimplifiedProjectile projectile) {
+		List<PreviewHit> hits = new ArrayList<>(2);
+		// Match the live projectile path: a pass-through projectile must not
+		// spend time searching for a clipped endpoint.  This is especially
+		// important for lasers with the default CONTINUE behavior and no hook.
+		java.util.Optional<PreviewHit> blockHit = shouldProbeBlock(projectile)
+				? findTargetHit(projectile, getBlockTargetCollisionBox(), PreviewTarget.HitType.BLOCK)
+				: java.util.Optional.empty();
+		if (projectile instanceof ItemLaserEntity laser) {
+			laser.earlyTerminate = blockHit.map(hit -> Math.sqrt(hit.distanceSqr())).orElse(-1.0);
+			if (laser instanceof RuntimeDanmakuLaserEntity runtimeLaser) {
+				runtimeLaser.applyWallProjection(laser.earlyTerminate);
+			}
+		}
+		if (!entityHitProjectiles.contains(projectile)) {
+			findTargetHit(projectile, getEntityTargetCollisionBox(), PreviewTarget.HitType.ENTITY)
+					.ifPresent(hits::add);
+		}
+		if (blockHit.isPresent()) {
+			PreviewHit bh = blockHit.get();
+			BlockContactState contact = blockContactStates.get(projectile);
+			// Debounce block hit on the same contact surface within the same tick / recent contact
+			boolean isSameContact = contact != null && contact.lastHitTick == projectile.tickCount && contact.lastNormal.dot(bh.normal()) > 0.9;
+			if (!isSameContact) {
+				hits.add(bh);
+			}
+		}
+		hits.sort(java.util.Comparator.comparingDouble(PreviewHit::distanceSqr));
+		for (PreviewHit hit : hits) {
+			if (!projectile.isValid() && !(projectile instanceof RuntimeDanmakuLaserEntity beam && beam.isFinalFlightTick())) break;
+			if (hit.type() == PreviewTarget.HitType.ENTITY) {
+				entityHitProjectiles.add(projectile);
+			} else {
+				blockContactStates.put(projectile, new BlockContactState(projectile.tickCount, hit.normal()));
+			}
+			handlePreviewTargetHit(projectile, hit);
+		}
 	}
 
 	private java.util.Optional<PreviewHit> findTargetHit(SimplifiedProjectile projectile, AABB targetBox,
@@ -482,8 +488,9 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 				targetBox = targetBox.inflate(laser.getEffectiveHitRadius());
 			}
 			from = previewBeamStart(laser);
+			// At expiry the visual beam has already faded. Sample the last active interval.
 			float length = type == PreviewTarget.HitType.BLOCK
-					? (float) laser.getLength() : laser.effectiveLength(0);
+					? (float) laser.getLength() : laser.effectiveLength(laser.isValid() ? 0 : -1);
 			to = from.add(laser.getForward().scale(length));
 			if (type == PreviewTarget.HitType.BLOCK) {
 				var surf = PreviewTarget.firstSurfaceIntersectionWithNormal(targetBox, from, to);
@@ -603,7 +610,7 @@ public class PreviewCardHolder implements LivingCardHolder, YsmRenderOverrideTar
 	private static void passPreviewLaserThroughBlocks(ItemLaserEntity laser, PreviewLaserState state) {
 		state.blockPassThrough = true;
 		laser.earlyTerminate = -1;
-		if (laser instanceof vibe.liteming.gensokyodanmaku.content.entity.danmaku.RuntimeDanmakuLaserEntity runtimeLaser) {
+		if (laser instanceof RuntimeDanmakuLaserEntity runtimeLaser) {
 			runtimeLaser.applyWallProjection(-1);
 		}
 	}

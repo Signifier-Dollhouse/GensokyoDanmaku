@@ -240,9 +240,11 @@ public record FireLaserAction(
 
 	@Override
 	public void execute(SpellContext ctx) {
+		if (mover.isPresent() && mover.get().missingVector(ctx)) return;
 		CardHolder holder = ctx.holder();
 
 		int life = (int) lifetime.get(ctx);
+		if (life <= 0 || LaserTiming.total(life, setupPrepare, setupStart, setupEnd) < 0) return;
 		float len = (float) length.get(ctx);
 		double angle = angleOffset.get(ctx);
 		double elev = elevation.get(ctx);
@@ -291,23 +293,23 @@ public record FireLaserAction(
 		}
 		// Per-laser action hooks (mirror FireDanmakuAction)
 		if (onExpiry.isPresent()) {
-			var expiryAction = new DataDrivenTrailAction(onExpiry.get(), ctx.runtime(), ctx.definition());
+			var expiryAction = new DataDrivenTrailAction(onExpiry.get(), ctx);
 			expiryAction.setup(holder);
 			DanmakuEntityHelper.getOrCreate(laser).onExpiry = expiryAction;
 		}
 		if (onTrail.isPresent()) {
-			var trailAction = new DataDrivenTrailAction(onTrail.get(), ctx.runtime(), ctx.definition());
+			var trailAction = new DataDrivenTrailAction(onTrail.get(), ctx);
 			trailAction.setup(holder);
 			DanmakuEntityHelper.getOrCreate(laser).onTrail = trailAction;
 			DanmakuEntityHelper.getOrCreate(laser).trailInterval = Math.max(1, trailInterval);
 		}
 		if (onHitEntity.filter(actions -> !actions.isEmpty()).isPresent()) {
-			var hitAction = new DataDrivenTrailAction(onHitEntity.get(), ctx.runtime(), ctx.definition());
+			var hitAction = new DataDrivenTrailAction(onHitEntity.get(), ctx);
 			hitAction.setup(holder);
 			DanmakuEntityHelper.getOrCreate(laser).onHitEntity = hitAction;
 		}
 		if (onHitBlock.filter(actions -> !actions.isEmpty()).isPresent()) {
-			var hitAction = new DataDrivenTrailAction(onHitBlock.get(), ctx.runtime(), ctx.definition());
+			var hitAction = new DataDrivenTrailAction(onHitBlock.get(), ctx);
 			hitAction.setup(holder);
 			DanmakuEntityHelper.getOrCreate(laser).onHitBlock = hitAction;
 		}

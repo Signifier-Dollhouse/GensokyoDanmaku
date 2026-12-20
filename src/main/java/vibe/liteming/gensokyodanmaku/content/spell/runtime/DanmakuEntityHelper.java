@@ -22,6 +22,12 @@ public class DanmakuEntityHelper {
 		public double callbackSpread;
 		public DanmakuDamageType damageTypeOverride;
 		public DataDrivenTrailAction onTrail;
+		public boolean previewFlight;
+
+		public boolean trailDue(boolean client, int age) {
+			return (!client || previewFlight) && age > 0 && age % Math.max(1, trailInterval) == 0;
+		}
+
 		public int trailInterval = 1;
 		public DataDrivenTrailAction onHitEntity;
 		public DataDrivenTrailAction onHitBlock;

@@ -62,6 +62,13 @@ public class DataDrivenTrailAction extends TrailAction {
 		this.variableSnapshot = Map.copyOf(runtime.getVariables());
 	}
 
+	public DataDrivenTrailAction(List<SpellAction> actions, SpellContext ctx) {
+		this.actions = actions;
+		this.runtime = ctx.runtime();
+		this.definition = ctx.definition();
+		this.variableSnapshot = Map.copyOf(ctx.variables());
+	}
+
 	/** False for a no-arg deserialized stub, which cannot execute server callbacks. */
 	public boolean hasRuntimeContext() {
 		return runtime != null && definition != null;
@@ -170,8 +177,8 @@ public class DataDrivenTrailAction extends TrailAction {
 				// hit-driven counter reaches the main loop even if its new value equals
 				// the snapshot value.
 				for (var entry : variableSnapshot.entrySet()) {
-					if (savedVars.containsKey(entry.getKey()) && (written == null || !written.contains(entry.getKey()))) {
-						runtime.setVariable(entry.getKey(), savedVars.get(entry.getKey()));
+					if (written == null || !written.contains(entry.getKey())) {
+						runtime.restoreSnapshotKey(entry.getKey(), savedVars);
 					}
 				}
 			}

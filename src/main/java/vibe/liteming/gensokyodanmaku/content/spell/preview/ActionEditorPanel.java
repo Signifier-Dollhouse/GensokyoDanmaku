@@ -19,7 +19,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.condition.*;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.*;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.MoverConfigs.BezierMoverConfig;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.MoverConfigs.BezierMoverConfig.BezierSegment;
-import vibe.liteming.gensokyodanmaku.content.spell.mover.FormulaExpr;
+import vibe.liteming.gensokyodanmaku.content.spell.analysis.SpellAnalyzer;
 import vibe.liteming.gensokyodanmaku.content.spell.mover.HomingMover;
 import vibe.liteming.gensokyodanmaku.content.spell.runtime.SpellMovementDirective;
 import vibe.liteming.gensokyodanmaku.init.GensokyoDanmaku;
@@ -100,6 +100,7 @@ public class ActionEditorPanel {
 	private String ysmHintCatalogModel = "";
 	private String spellTitleImageNamespace = "";
 	private EditBox spellTitleImageEditBox;
+	private EditBox laserTimeline;
 	private int spellTitleImageCatalogVersion = -1;
 	private List<String> spellTitleImageCatalog = List.of();
 	private final SpellTitleRenderer spellTitleImagePreview = new SpellTitleRenderer();
@@ -129,6 +130,39 @@ public class ActionEditorPanel {
 
 	// Depth tracking for nested mover editors
 	private int currentDepth = 0;
+	private String moverPath = "";
+	private final Map<Integer, String> sectionKeys = new HashMap<>();
+	private final java.util.Set<EditBox> formulaBoxes = new java.util.HashSet<>();
+	private java.util.function.Function<ActionListPanel.ActionPath, SpellAction> actionLookup = path -> null;
+
+	public void setActionLookup(java.util.function.Function<ActionListPanel.ActionPath, SpellAction> lookup) {
+		actionLookup = lookup;
+	}
+
+	/** Hooks, shooters and delayed work run outside the synchronous track scope. */
+	private TrackActions.Track enclosingTrack() {
+		return enclosingTrack(currentActionPath, actionLookup);
+	}
+
+	static TrackActions.Track enclosingTrack(ActionListPanel.ActionPath currentActionPath,
+			Function<ActionListPanel.ActionPath, SpellAction> actionLookup) {
+		if (currentActionPath == null || !"tick".equals(currentActionPath.section()) || !currentActionPath.isNested()) return null;
+		List<ActionListPanel.PathEntry> path = currentActionPath.path();
+		TrackActions.Track track = null;
+		for (int i = 0; i < path.size() - 1; i++) {
+			var prefix = new ArrayList<>(path.subList(0, i));
+			prefix.add(new ActionListPanel.PathEntry(path.get(i).index(), null));
+			var parent = actionLookup.apply(new ActionListPanel.ActionPath(currentActionPath.section(), prefix));
+			if (i == 0 && parent instanceof TrackActions.Track t) track = t;
+			else if (!(parent instanceof TrackActions.Orbit) && !SpellAnalyzer.synchronousBody(parent)) return null;
+		}
+		return track;
+	}
+
+	private List<String> vectorOptions() {
+		var track = enclosingTrack();
+		return track == null ? List.of() : List.copyOf(SpellAnalyzer.vectorNames(track));
+	}
 	// Collapsed sections: key = section label at specific row index.
 	// Session-scoped (static) so folding survives the screen rebuilds triggered by
 	// mode/language/layout changes — the panel itself is re-instantiated each time.
@@ -276,6 +310,7 @@ public class ActionEditorPanel {
 		commandEditBox = null;
 		soundEditBox = null;
 		spellTitleImageEditBox = null;
+		laserTimeline = null;
 		closeDropdown();
 		closeExprCompletion();
 		closeStringCompletion();
@@ -284,6 +319,9 @@ public class ActionEditorPanel {
 		}
 		rows.clear();
 		exprEditBoxes.clear();
+		formulaBoxes.clear();
+		sectionKeys.clear();
+		moverPath = "";
 		stringCompletionSuppliers.clear();
 		listCompletionTargets.clear();
 		folderCompletionTargets.clear();
@@ -411,12 +449,12 @@ public class ActionEditorPanel {
 						var a = (TrackActions.Vector) old;
 						return new TrackActions.Vector(a.out(), value, a.source(), a.other(), a.x(), a.y(), a.z(), a.scale());
 					}));
-			addStringRow(trackLabel("source"), node.source(), value ->
+			addSuggestStringRow(trackLabel("source"), node.source(), this::vectorOptions, value ->
 					notifySimple(old -> {
 						var a = (TrackActions.Vector) old;
 						return new TrackActions.Vector(a.out(), a.operation(), value, a.other(), a.x(), a.y(), a.z(), a.scale());
 					}));
-			addStringRow(trackLabel("other"), node.other(), value ->
+			addSuggestStringRow(trackLabel("other"), node.other(), this::vectorOptions, value ->
 					notifySimple(old -> {
 						var a = (TrackActions.Vector) old;
 						return new TrackActions.Vector(a.out(), a.operation(), a.source(), value, a.x(), a.y(), a.z(), a.scale());
@@ -442,7 +480,7 @@ public class ActionEditorPanel {
 						return new TrackActions.Vector(a.out(), a.operation(), a.source(), a.other(), a.x(), a.y(), a.z(), value);
 					}));
 		} else if (action instanceof TrackActions.Velocity node) {
-			addStringRow(trackLabel("direction"), node.direction(), value ->
+			addSuggestStringRow(trackLabel("direction"), node.direction(), this::vectorOptions, value ->
 					notifySimple(old -> {
 						var a = (TrackActions.Velocity) old;
 						return new TrackActions.Velocity(value, a.speed());
@@ -478,12 +516,12 @@ public class ActionEditorPanel {
 						var a = (TrackActions.Laser) old;
 						return new TrackActions.Laser(a.palette(), a.selection(), a.index(), a.life(), value, a.position(), a.direction(), a.attachment(), a.warning(), a.fadeIn(), a.active(), a.fadeOut());
 					}));
-			addStringRow(trackLabel("position"), node.position(), value ->
+			addSuggestStringRow(trackLabel("position"), node.position(), this::vectorOptions, value ->
 					notifySimple(old -> {
 						var a = (TrackActions.Laser) old;
 						return new TrackActions.Laser(a.palette(), a.selection(), a.index(), a.life(), a.length(), value, a.direction(), a.attachment(), a.warning(), a.fadeIn(), a.active(), a.fadeOut());
 					}));
-			addStringRow(trackLabel("direction"), node.direction(), value ->
+			addSuggestStringRow(trackLabel("direction"), node.direction(), this::vectorOptions, value ->
 					notifySimple(old -> {
 						var a = (TrackActions.Laser) old;
 						return new TrackActions.Laser(a.palette(), a.selection(), a.index(), a.life(), a.length(), a.position(), value, a.attachment(), a.warning(), a.fadeIn(), a.active(), a.fadeOut());
@@ -514,7 +552,7 @@ public class ActionEditorPanel {
 						return new TrackActions.Laser(a.palette(), a.selection(), a.index(), a.life(), a.length(), a.position(), a.direction(), a.attachment(), a.warning(), a.fadeIn(), a.active(), value);
 					}));
 		} else if (action instanceof TrackActions.Orbit node) {
-			addStringRow(trackLabel("direction"), node.direction(), value ->
+			addSuggestStringRow(trackLabel("direction"), node.direction(), this::vectorOptions, value ->
 					notifySimple(old -> {
 						var a = (TrackActions.Orbit) old;
 						return new TrackActions.Orbit(value, a.radius(), a.speed(), a.turn(), a.delay(), a.lifetime(), a.randomSign(), a.body());
@@ -936,15 +974,15 @@ public class ActionEditorPanel {
 		addColorProviderRows(a);
 		addColorAnimationRows(a);
 
-		addBoolRow(trackLabel("launch_vectors"), a.launchVectors().isPresent(), enabled ->
+		if (enclosingTrack() != null || a.launchVectors().isPresent()) addBoolRow(trackLabel("launch_vectors"), a.launchVectors().isPresent(), enabled ->
 				notifyDanmaku(old -> old.withLaunchVectors(enabled
 						? Optional.of(new FireDanmakuAction.LaunchVectors("center", "forward"))
 						: Optional.empty()), true));
 		a.launchVectors().ifPresent(launch -> {
-			addStringRow(trackLabel("position"), launch.position(), value ->
+			addSuggestStringRow(trackLabel("position"), launch.position(), this::vectorOptions, value ->
 					notifyDanmaku(old -> old.withLaunchVectors(old.launchVectors().map(current ->
 							new FireDanmakuAction.LaunchVectors(value, current.velocity())))));
-			addStringRow(trackLabel("velocity"), launch.velocity(), value ->
+			addSuggestStringRow(trackLabel("velocity"), launch.velocity(), this::vectorOptions, value ->
 					notifyDanmaku(old -> old.withLaunchVectors(old.launchVectors().map(current ->
 							new FireDanmakuAction.LaunchVectors(current.position(), value)))));
 		});
@@ -1586,17 +1624,18 @@ public class ActionEditorPanel {
 
 		// setupTime params
 		addIntRow("Prepare", a.setupPrepare(), v ->
-				notifyLaser(old -> old.withSetupPrepare(v), false));
+				notifyLaser(old -> old.withSetupPrepare(Math.max(0, v)), false));
 		addIntRow("Start", a.setupStart(), v ->
-				notifyLaser(old -> old.withSetupStart(v), false));
+				notifyLaser(old -> old.withSetupStart(Math.max(0, v)), false));
 		addIntRow("End", a.setupEnd(), v ->
-				notifyLaser(old -> old.withSetupEnd(v), false));
+				notifyLaser(old -> old.withSetupEnd(Math.max(0, v)), false));
+		laserTimeline = addReadOnlyRow(trackLabel("active"), timeline(a.lifetime(), a.setupPrepare(), a.setupStart(), a.setupEnd()));
 
 		// OriginConfig offsets
 		buildOriginOffsetRows(a.origin(), newOrigin -> notifyLaser(old -> old.withOrigin(newOrigin), false));
 
 		// Mover
-		buildMoverRows(a.mover(),
+		if (a.delayedV0().isEmpty() && a.delayedV1().isEmpty()) buildMoverRows(a.mover(),
 				newMover -> notifyLaser(old -> old.withMover(newMover), true),
 				newMover -> notifyLaser(old -> old.withMover(newMover), false));
 
@@ -1610,7 +1649,7 @@ public class ActionEditorPanel {
 					notifyLaser(old -> old.withDelayedV1(Optional.of(v)), false));
 		}
 		if (a.delayedV0().isEmpty() && a.delayedV1().isEmpty()) {
-			addFullWidthButton("[+ Delayed Mover]", () -> notifyLaser(old ->
+			if (a.mover().isEmpty()) addFullWidthButton("[+ Delayed Mover]", () -> notifyLaser(old ->
 					old.withDelayedV0(Optional.of(0.1)).withDelayedV1(Optional.of(0.5))));
 		} else {
 			addFullWidthButton("[- Remove Delayed]", () -> notifyLaser(old ->
@@ -1695,11 +1734,12 @@ public class ActionEditorPanel {
 
 		// setupTime params
 		addIntRow("Prepare", a.setupPrepare(), v ->
-				notifyTextDanmaku(old -> old.withSetupPrepare(v), false));
+				notifyTextDanmaku(old -> old.withSetupPrepare(Math.max(0, v)), false));
 		addIntRow("Start", a.setupStart(), v ->
-				notifyTextDanmaku(old -> old.withSetupStart(v), false));
+				notifyTextDanmaku(old -> old.withSetupStart(Math.max(0, v)), false));
 		addIntRow("End", a.setupEnd(), v ->
-				notifyTextDanmaku(old -> old.withSetupEnd(v), false));
+				notifyTextDanmaku(old -> old.withSetupEnd(Math.max(0, v)), false));
+		laserTimeline = addReadOnlyRow(trackLabel("active"), timeline(a.lifetime(), a.setupPrepare(), a.setupStart(), a.setupEnd()));
 
 		// OriginConfig offsets
 		buildOriginOffsetRows(a.origin(), newOrigin -> notifyTextDanmaku(old -> old.withOrigin(newOrigin), false));
@@ -2936,11 +2976,11 @@ public class ActionEditorPanel {
 			Consumer<Optional<MoverConfigs.AccelerationConfig>> updater,
 			Runnable onStructureChanged
 	) {
-		addBoolRow(prefix + trackLabel("acceleration"), acc.vector().isPresent(), enabled -> {
-			updater.accept(Optional.of(currentSupplier.get().withVector(enabled ? "acc" : "")));
+		if (enclosingTrack() != null || acc.vector().isPresent()) addBoolRow(prefix + trackLabel("acceleration"), acc.vector().isPresent(), enabled -> {
+			updater.accept(Optional.of(currentSupplier.get().withVector(enabled ? (vectorOptions().contains("acc") ? "acc" : "zero") : "")));
 			if (onStructureChanged != null) onStructureChanged.run();
 		});
-		acc.vector().ifPresent(name -> addStringRow(prefix + trackLabel("source"), name, value ->
+		acc.vector().ifPresent(name -> addSuggestStringRow(prefix + trackLabel("source"), name, this::vectorOptions, value ->
 				updater.accept(Optional.of(currentSupplier.get().withVector(value.isBlank() ? "zero" : value)))));
 		String space = acc.space().orElse("world");
 		boolean isLocal = "local".equalsIgnoreCase(space);
@@ -3025,6 +3065,10 @@ public class ActionEditorPanel {
 		}
 	}
 
+	static String moverSectionKey(ActionListPanel.ActionPath action, String parent, boolean layer, int index) {
+		return action + parent + (layer ? "/L" : "/S") + index;
+	}
+
 	/** Re-read the selected branch for every edit, including nested combinations with a facing override. */
 	private void buildChildMoverRows(Supplier<Optional<MoverConfig>> parent, int index, String label, String[] types,
 			Consumer<Optional<MoverConfig>> rebuild, Consumer<Optional<MoverConfig>> change) {
@@ -3032,10 +3076,11 @@ public class ActionEditorPanel {
 		Consumer<Optional<MoverConfig>> replace = next -> next.ifPresent(value ->
 				rebuild.accept(parent.get().map(group -> group.withChild(index, value))));
 		addStringCycleRow(label, types, getMoverType(child.get()), type -> replace.accept(createDefaultMover(type).map(next -> child.get().orElseThrow().withMotion(next))));
-		if (currentDepth <= 4) {
-			buildMoverParams(child, replace, next -> next.ifPresent(value ->
-					change.accept(parent.get().map(group -> group.withChild(index, value)))));
-		}
+		String previous = moverPath;
+		moverPath += (parent.get().orElseThrow().motion() instanceof MoverConfigs.LayeredMoverConfig ? "/L" : "/S") + index;
+		buildMoverParams(child, replace, next -> next.ifPresent(value ->
+				change.accept(parent.get().map(group -> group.withChild(index, value)))));
+		moverPath = previous;
 	}
 
 	private void buildMoverParams(Supplier<Optional<MoverConfig>> current,
@@ -3064,13 +3109,14 @@ public class ActionEditorPanel {
 					onParamChanged.accept(Optional.of(new MoverConfigs.DecelerationConfig(v))), EvaluationTiming.SNAPSHOT);
 		} else if (cfg instanceof MoverConfigs.CompositeMoverConfig comp) {
 			// Display segment count and per-segment editors
-			addStringRow("Segments", String.valueOf(comp.segments().size()), v -> {});
+			addReadOnlyRow("Segments", Integer.toString(comp.segments().size()));
 			for (int si = 0; si < comp.segments().size(); si++) {
 				var seg = comp.segments().get(si);
 				final int segIdx = si;
 				String segLabel = "Seg " + (si + 1) + " [" + getMoverType(Optional.of(seg.mover())) + "]";
-				addSectionHeader(segLabel);
-				if (!isSectionCollapsed(segLabel)) {
+				String key = moverSectionKey(currentActionPath, moverPath, false, si);
+				addSectionHeader(segLabel, key);
+				if (!isSectionCollapsed(key)) {
 					currentDepth++;
 					addNumberRow("Seg " + (si + 1) + " Dur", seg.duration(), v -> {
 						var cur = source.get();
@@ -3082,7 +3128,7 @@ public class ActionEditorPanel {
 							}
 						}
 					});
-					buildChildMoverRows(source, segIdx, "  Type", COMPOSITE_MOVER_TYPES,
+					buildChildMoverRows(source, segIdx, "  Type", moverPath.contains("/L") ? SUB_MOVER_TYPES : COMPOSITE_MOVER_TYPES,
 							onTypeChanged, onParamChanged);
 					currentDepth--;
 				} // end if (!isSectionCollapsed)
@@ -3110,13 +3156,14 @@ public class ActionEditorPanel {
 			}
 		} else if (cfg instanceof MoverConfigs.LayeredMoverConfig layered) {
 			// Display layer count and per-layer editors
-			addStringRow("Layers", String.valueOf(layered.layers().size()), v -> {});
+			addReadOnlyRow("Layers", Integer.toString(layered.layers().size()));
 			for (int li = 0; li < layered.layers().size(); li++) {
 				var layerCfg = layered.layers().get(li);
 				final int layerIdx = li;
 				String layerLabel = "Layer " + (li + 1) + " [" + getMoverType(Optional.of(layerCfg)) + "]";
-				addSectionHeader(layerLabel);
-				if (!isSectionCollapsed(layerLabel)) {
+				String key = moverSectionKey(currentActionPath, moverPath, true, li);
+				addSectionHeader(layerLabel, key);
+				if (!isSectionCollapsed(key)) {
 					currentDepth++;
 					buildChildMoverRows(source, layerIdx, "  L" + (li + 1) + " Type", SUB_MOVER_TYPES,
 							onTypeChanged, onParamChanged);
@@ -3504,6 +3551,13 @@ public class ActionEditorPanel {
 		}
 		if (!java.util.Objects.equals(currentAction, newAction)) {
 			currentAction = newAction;
+			if (laserTimeline != null) {
+				var action = SpellInitializationLinks.unwrap(newAction);
+				if (action instanceof FireLaserAction a)
+					laserTimeline.setValue(timeline(a.lifetime(), a.setupPrepare(), a.setupStart(), a.setupEnd()));
+				else if (action instanceof FireTextDanmakuAction a)
+					laserTimeline.setValue(timeline(a.lifetime(), a.setupPrepare(), a.setupStart(), a.setupEnd()));
+			}
 			onActionChanged.accept(newAction);
 		}
 		// Value edits retain their text widgets; discrete controls request their own refresh.
@@ -3613,6 +3667,13 @@ public class ActionEditorPanel {
 	}
 
 	// Expression autocomplete keywords
+	private static final String[] MOVER_TERMS = {
+			"tick", "bullet_tick", "phase_tick", "total_tick", "pi", "e",
+			"dist", "dx", "dy", "dz", "tx", "ty", "tz", "cx", "cy", "cz", "ox", "oy", "oz",
+			"targetX", "targetY", "targetZ", "casterX", "casterY", "casterZ", "originX", "originY", "originZ",
+			"sin_deg", "cos_deg", "sin_rad", "cos_rad", "sqrt", "abs", "floor", "ceil", "round",
+			"pow", "root", "log", "ln", "exp", "max", "min", "clamp"
+	};
 	private static final String[] EXPR_FUNCTIONS = {
 			"rand", "random", "lerp", "lerp_time", "hp", "health", "by_health",
 			"tick_mod", "sin_deg", "cos_deg", "sin_rad", "cos_rad", "sqrt", "abs", "floor", "ceil", "round", "float32",
@@ -3725,7 +3786,8 @@ public class ActionEditorPanel {
 			"tick_mod", "sin_deg", "cos_deg", "sin_rad", "cos_rad", "sqrt", "abs", "floor", "ceil", "round", "float32",
 			"pow", "root", "log", "ln", "exp", "max", "min", "clamp", "gaussian", "choose", "if_lt", "if_le", "if_gt", "if_ge", "if_eq", "if_ne"
 	);
-	private static final java.util.Set<String> KNOWN_KEYWORDS = java.util.Arrays.stream(EXPR_FUNCTIONS)
+	private static final java.util.Set<String> KNOWN_KEYWORDS = java.util.stream.Stream.concat(
+			java.util.Arrays.stream(EXPR_FUNCTIONS), java.util.Arrays.stream(MOVER_TERMS))
 			.filter(name -> !KNOWN_FUNCTIONS.contains(name))
 			.collect(java.util.stream.Collectors.toUnmodifiableSet());
 
@@ -3966,6 +4028,26 @@ public class ActionEditorPanel {
 		rows.add(new EditorRow(label, editBox, false));
 	}
 
+	static String timeline(NumberProvider lifetime, int prepare, int expand, int fade) {
+		long start = (long) prepare + expand;
+		if (LaserTiming.total(1, prepare, expand, fade) < 0) return "—";
+		if (!(lifetime instanceof NumberProviders.Constant c))
+			return (start + 1) + "…" + start + "+L   Σ=" + (start + fade) + "+L";
+		int active = (int) c.value();
+		long total = LaserTiming.total(active, prepare, expand, fade);
+		if (active <= 0 || total < 0) return "—";
+		return (start + 1) + "…" + (start + active) + "   Σ=" + total;
+	}
+
+	private EditBox addReadOnlyRow(String label, String value) {
+		var box = newEditorEditBox(label, w - LABEL_WIDTH - PADDING * 3);
+		box.setMaxLength(80);
+		box.setValue(value);
+		box.setEditable(false);
+		rows.add(new EditorRow(label, box, false, -1, currentDepth, false, false));
+		return box;
+	}
+
 	private void addStringRow(String label, String value, Consumer<String> onChange) {
 		addStringRow(label, value, onChange, null);
 	}
@@ -3981,8 +4063,7 @@ public class ActionEditorPanel {
 			editBox.setFormatter((text, displayPos) -> {
 				String fullValue = editBox.getValue();
 				boolean valid = !fullValue.trim().isEmpty()
-						&& (FormulaExpr.parse(sanitizeFormulaForValidation(fullValue.trim())) != null
-						|| FormulaExpr.parseRich(sanitizeFormulaForValidation(fullValue.trim())) != null);
+						&& MoverConfigs.validFormula(fullValue.trim());
 				int[] colors = computeExprColors(fullValue, valid);
 				var defaultStyle = net.minecraft.network.chat.Style.EMPTY;
 				var parts = new java.util.ArrayList<FormattedCharSequence>();
@@ -4005,6 +4086,7 @@ public class ActionEditorPanel {
 				}
 				return FormattedCharSequence.composite(parts);
 			});
+			formulaBoxes.add(editBox);
 			exprEditBoxes.add(editBox);
 		}
 		rows.add(new EditorRow(label, editBox, false, -1, currentDepth, false, false, timing));
@@ -4059,14 +4141,6 @@ public class ActionEditorPanel {
 				widgetW, ROW_HEIGHT - 4, Component.literal(label));
 	}
 
-	private static String sanitizeFormulaForValidation(String text) {
-		if (text == null) return "";
-		// $var, phase_tick, total_tick 等在创建 mover 前会被 bindFormula 替换为数值常数
-		String sanitized = text.replaceAll("\\$[a-zA-Z0-9_]+", "1.0");
-		sanitized = sanitized.replaceAll("\\bphase_tick\\b", "1.0");
-		sanitized = sanitized.replaceAll("\\btotal_tick\\b", "1.0");
-		return sanitized;
-	}
 
 	private Integer parseColor(String text) {
 		String value = text.trim();
@@ -4098,7 +4172,12 @@ public class ActionEditorPanel {
 	 * The button text color indicates nesting depth.
 	 */
 	private void addSectionHeader(String label) {
-		boolean collapsed = collapsedSections.contains(label);
+		addSectionHeader(label, label);
+	}
+
+	private void addSectionHeader(String label, String key) {
+		sectionKeys.put(rows.size(), key);
+		boolean collapsed = collapsedSections.contains(key);
 		String prefix = collapsed ? "\u25B6 " : "\u25BC ";
 		int depthColor = getSectionHeaderColor(currentDepth);
 		// Use an invisible placeholder widget instead of Button for compact 14px section headers
@@ -4123,9 +4202,7 @@ public class ActionEditorPanel {
 			int rowH = getRowHeight(i);
 			if (mouseY >= rowY && mouseY < rowY + rowH
 					&& mouseX >= x + PADDING && mouseX < x + w - PADDING) {
-				// Strip the collapse indicator prefix (▶ or ▼ + space) to get the section key
-				String fullLabel = row.label();
-				String sectionLabel = fullLabel.length() > 2 ? fullLabel.substring(2) : fullLabel;
+				String sectionLabel = sectionKeys.get(i);
 				viewRefresh.interact(() -> {
 					if (!collapsedSections.remove(sectionLabel)) collapsedSections.add(sectionLabel);
 				});
@@ -4607,9 +4684,7 @@ public class ActionEditorPanel {
 		for (var eb : exprEditBoxes) {
 			String text = eb.getValue().trim();
 			if (!text.isEmpty()) {
-				boolean valid = NumberExprParser.parse(text) != null
-						|| FormulaExpr.parse(sanitizeFormulaForValidation(text)) != null
-						|| FormulaExpr.parseRich(sanitizeFormulaForValidation(text)) != null;
+				boolean valid = formulaBoxes.contains(eb) ? MoverConfigs.validFormula(text) : NumberExprParser.parse(text) != null;
 				if (!valid) {
 					int ex = eb.getX();
 					int ey = eb.getY() + eb.getHeight();
@@ -5069,7 +5144,8 @@ public class ActionEditorPanel {
 		List<String> matches = new ArrayList<>();
 		boolean variable = tokenStart > 0 && text.charAt(tokenStart - 1) == '$';
 		String[] candidates = variable ? new String[]{"track_tick", "cycles_left", "emitter_tick",
-				"health_fraction", "caster_health", "mirror_radius", "mirror_speed", "mirror_turn"} : EXPR_FUNCTIONS;
+				"health_fraction", "caster_health", "mirror_radius", "mirror_speed", "mirror_turn"}
+				: formulaBoxes.contains(editBox) ? MOVER_TERMS : EXPR_FUNCTIONS;
 		for (String fn : candidates) {
 			if (prefix.isEmpty() || fn.toLowerCase().startsWith(prefix)) {
 				matches.add(fn);

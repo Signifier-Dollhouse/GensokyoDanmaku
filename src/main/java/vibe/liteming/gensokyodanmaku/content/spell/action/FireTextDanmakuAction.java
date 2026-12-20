@@ -89,10 +89,12 @@ public record FireTextDanmakuAction(
 
 	@Override
 	public void execute(SpellContext ctx) {
+		if (mover.isPresent() && mover.get().missingVector(ctx)) return;
 		if (text == null || text.isEmpty()) return;
 
 		CardHolder holder = ctx.holder();
 		int life = (int) lifetime.get(ctx);
+		if (life <= 0 || LaserTiming.total(life, setupPrepare, setupStart, setupEnd) < 0) return;
 		float sizeVal = (float) size.get(ctx);
 		double angle = angleOffset.get(ctx);
 		double elev = elevation.get(ctx);
@@ -158,14 +160,13 @@ public record FireTextDanmakuAction(
 		data.color = new vibe.liteming.gensokyodanmaku.content.spell.definition.DanmakuColor(textColor);
 		data.callbackLifetime = life;
 		data.visualScale = size;
-		if (setupPrepare > 0 || setupStart > 0 || setupEnd > 0) {
-			e.setupTime(setupPrepare, setupStart, life, setupEnd);
-		}
+		e.setupTime(setupPrepare, setupStart, life, setupEnd);
 		if (mover.isPresent()) {
 			Vec3 casterPos = holder.self() != null ? holder.self().position() : pos;
 			MoverConfig moverConfig = mover.get();
 			Vec3 targetPos = moverConfig.resolveTargetPos(ctx, pos);
 			e.mover = moverConfig.create(ctx, pos, dir, baseDir, targetPos, casterPos);
+			e.setBeamStart(MoverConfig.spawnPosition(e.mover, pos, dir));
 		}
 		holder.shoot(e);
 	}

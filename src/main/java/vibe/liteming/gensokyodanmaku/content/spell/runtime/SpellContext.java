@@ -212,7 +212,7 @@ public class SpellContext {
 		}
 	}
 
-	private boolean canExecute(vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction action) {
+	boolean canExecute(vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction action) {
 		return !hasPlayerPermissions() || SpellCapabilityPolicies.allowsAction(action, permissionLevel());
 	}
 

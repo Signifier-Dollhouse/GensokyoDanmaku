@@ -3,7 +3,7 @@ package vibe.liteming.gensokyodanmaku.content.spell.analysis;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SetSpellHealthAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellActions;
-import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.BodyAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.BurstAction;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.NumberProviders;
 import vibe.liteming.gensokyodanmaku.content.spell.definition.PhaseDefinition;
@@ -313,7 +313,7 @@ public record SpellHealthPlan(List<Segment> breakChain, int totalHealth, int tot
 		}
 		if (action instanceof SpellActions.SequenceAction sequence) return containsHealth(sequence.actions());
 		if (action instanceof SpellActions.RepeatAction repeat) return containsHealth(repeat.body());
-		if (action instanceof DelayAction delay) return containsHealth(delay.body());
+		if (action instanceof BodyAction delay) return containsHealth(delay.body());
 		if (action instanceof BurstAction burst) return containsHealth(burst.body());
 		if (action instanceof SpellActions.DisabledAction) return false;
 		return false;
@@ -333,7 +333,7 @@ public record SpellHealthPlan(List<Segment> breakChain, int totalHealth, int tot
 		}
 		if (action instanceof SpellActions.SequenceAction sequence) return containsFreeSwitch(sequence.actions());
 		if (action instanceof SpellActions.RepeatAction repeat) return containsFreeSwitch(repeat.body());
-		if (action instanceof DelayAction delay) return containsFreeSwitch(delay.body());
+		if (action instanceof BodyAction delay) return containsFreeSwitch(delay.body());
 		if (action instanceof BurstAction burst) return containsFreeSwitch(burst.body());
 		return false;
 	}

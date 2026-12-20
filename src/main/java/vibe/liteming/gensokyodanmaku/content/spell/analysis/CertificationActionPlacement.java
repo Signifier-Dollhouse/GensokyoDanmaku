@@ -2,7 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.spell.analysis;
 import dev.xkmc.danmakuapi.content.spell.spellcard.SpellCard;
 
 import vibe.liteming.gensokyodanmaku.content.spell.action.BurstAction;
-import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.BodyAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireDanmakuAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireLaserAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.HoldSourceAction;
@@ -70,7 +70,7 @@ public final class CertificationActionPlacement {
 	}
 
 	private static List<SpellAction> deferredChildren(SpellAction action) {
-		if (action instanceof DelayAction delay) return delay.body();
+		if (action instanceof BodyAction delay) return delay.body();
 		if (action instanceof SpawnShooterAction shooter) return shooter.body();
 		if (action instanceof HoldSourceAction hold) return hold.onRelease();
 		if (action instanceof FireDanmakuAction fire) {

@@ -172,7 +172,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 	public void stop(boolean eraseProjectiles) {
 		controllingAi = false;
 		retaliationTarget = null;
-		if (runtime != null) runtime.clearMarisaPatterns();
+		if (runtime != null) runtime.clearActionTracks();
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(runtime);
 		clearTemporarySpellCircle();
 		active = false;
@@ -197,7 +197,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 
 	@Override
 	public void switchSpellDefinition(SpellDefinition definition, boolean clearScreen) {
-		if (this.runtime != null) this.runtime.clearMarisaPatterns();
+		if (this.runtime != null) this.runtime.clearActionTracks();
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this.runtime);
 		if (clearScreen) eraseDanmaku(null);
 		clearTemporarySpellCircle();
@@ -212,7 +212,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 
 	@Override
 	public void switchSpellRuntime(SpellRuntime runtime, boolean clearScreen) {
-		if (this.runtime != null) this.runtime.clearMarisaPatterns();
+		if (this.runtime != null) this.runtime.clearActionTracks();
 		vibe.liteming.gensokyodanmaku.compat.ysm.YsmSpellHints.clearRuntime(this.runtime);
 		if (clearScreen) eraseDanmaku(null);
 		clearTemporarySpellCircle();
@@ -401,6 +401,7 @@ public class MobSpellDriver implements SpellRuntimeHost, EntityCachingUser, Danm
 
 	@Override
 	public void setSpellRuntime(@Nullable SpellRuntime runtime) {
+		if (runtime != null && this.runtime != null && this.runtime != runtime) this.runtime.clearActionTracks();
 		if (runtime == null) {
 			stop(false);
 			return;

@@ -1,7 +1,19 @@
 package vibe.liteming.gensokyodanmaku.content.spell.runtime;
 
 import com.mojang.serialization.JsonOps;
+import com.electronwill.nightconfig.core.CommentedConfig;
+import dev.xkmc.danmakuapi.content.spell.spellcard.CardHolder;
+import dev.xkmc.danmakuapi.content.spell.spellcard.SpellCard;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.neoforged.fml.config.IConfigSpec;
+import vibe.liteming.gensokyodanmaku.content.spell.shooter.ShooterData;
+import vibe.liteming.gensokyodanmaku.content.spell.mover.OwnerOrbitMover;
+import vibe.liteming.gensokyodanmaku.init.data.YHModConfig;
 import dev.xkmc.danmakuapi.api.DanmakuBullet;
+import dev.xkmc.danmakuapi.api.DanmakuLaser;
+import dev.xkmc.danmakuapi.content.entity.ItemLaserEntity;
+import vibe.liteming.gensokyodanmaku.content.spell.game.MarisaSpell;
 import dev.xkmc.danmakuapi.content.entity.ItemBulletEntity;
 import dev.xkmc.danmakuapi.content.spell.mover.RectMover;
 import dev.xkmc.danmakuapi.init.registrate.DanmakuItems;
@@ -124,13 +136,111 @@ public final class CertificationRuntimeTest {
 		vibe.liteming.gensokyodanmaku.content.spell.certification.CertificationQuoteTest.run(unsafe,
 				(type, ticks) -> plan(card(type, ticks, null, null)));
 		testMarisaVortex(unsafe);
+		var config = CommentedConfig.inMemory();
+		YHModConfig.COMMON_SPEC.correct(config);
+		var loaded = Class.forName("net.neoforged.fml.config.LoadedConfig").getDeclaredConstructor(
+				CommentedConfig.class, java.nio.file.Path.class, net.neoforged.fml.config.ModConfig.class);
+		loaded.setAccessible(true);
+		YHModConfig.COMMON_SPEC.acceptConfig((IConfigSpec.ILoadedConfig) loaded.newInstance(config, null, null));
+		try {
+			testMarisaCasts(unsafe);
+		} finally {
+			YHModConfig.COMMON_SPEC.acceptConfig(null);
+		}
 		System.out.println("CertificationRuntimeTest passed " + checks + " + proxy, storage and quote tests");
+	}
+
+	private static void checkTrackFormulas(Object node) {
+		if (node instanceof NumberProvider value) {
+			var expression = NumberExprParser.unparse(value);
+			verifyTrack(expression != null && value.equals(NumberExprParser.parse(expression)),
+					"editor round-trip: " + expression + " from " + value);
+		} else if (node instanceof List<?> list) {
+			list.forEach(CertificationRuntimeTest::checkTrackFormulas);
+		} else if (node instanceof SpellAction && node.getClass().isRecord()) {
+			for (var field : node.getClass().getRecordComponents()) {
+				try {
+					checkTrackFormulas(field.getAccessor().invoke(node));
+				} catch (ReflectiveOperationException e) {
+					throw new AssertionError(e);
+				}
+			}
+		}
+	}
+
+	private static void testTrackContract(SpellDefinition definition) {
+		checkTrackFormulas(definition.getPhase(definition.entryPhase).onTick);
+		var oldJson = com.google.gson.JsonParser.parseString("{\"type\":\"marisa_pattern\",\"pattern\":\"advance\"}");
+		verifyTrack(SpellAction.CODEC.parse(JsonOps.INSTANCE, oldJson).result().orElseThrow().equals(MarisaPatternAction.ADVANCE),
+				"legacy pattern action remains readable");
+		var limits = SpellAnalysisLimits.certificationDefaults();
+		verifyTrack(SpellHash.canonicalHash(definition).length() == 64, "stable Codec and canonical hash");
+		verifyTrack(SpellAnalyzer.analyzePreview(definition, limits).maxSpawnPerTick() >= 20, "projection sees nested emission");
+		for (var expression : List.of("if_le($health_fraction, 0.05, 0.5, 1)", "if_lt($track_tick, 40, 0.1, 0.8)",
+				"sin_rad((($track_tick * 0.1) + $arm), 0.15)", "$mirror_speed", "gaussian(0, 10)")) {
+			var value = NumberExprParser.parse(expression);
+			verifyTrack(value != null && value.equals(NumberExprParser.parse(NumberExprParser.unparse(value))), "expression " + expression);
+		}
+		var id = definition.entryPhase;
+		var vortex = definition.getPhase(id).onTick.stream().filter(TrackActions.Track.class::isInstance)
+				.map(TrackActions.Track.class::cast).filter(t -> t.name().equals("black_hole")).findFirst().orElseThrow();
+		var one = NumberProvider.constant(1);
+		var start = new TrackActions.Start(vortex.name(), one, one);
+		var phase = new PhaseDefinition(id, List.of(), List.of(start, start, vortex), List.of(), List.of(), List.of());
+		var reusable = new SpellDefinition(definition.id, definition.display, definition.itemForm, id,
+				java.util.Map.of(id, phase), definition.difficulty);
+		var analysis = SpellAnalyzer.analyze(reusable, SpellAnalysisProfile.CERTIFICATION, limits,
+				java.util.Set.of(SpellCapability.EXPERIMENTAL_FIRE));
+		verifyTrack(analysis.maxSpawnPerTick() == 20 && analysis.totalSpawnUpperBound() == 20L * limits.certificationWindowTicks(),
+				"same-name starts share one bounded body for player casts");
+		var zero = NumberProvider.constant(0);
+		var timed = new TrackActions.Laser("yellow", TrackActions.Selection.INDEX, zero, one, one,
+				"center", "target", TrackActions.Attachment.NONE, NumberProvider.constant(199), one, one, one);
+		var capabilities = vibe.liteming.gensokyodanmaku.content.spell.analysis.SpecialNodeCounter.capabilities(timed);
+		verifyTrack(capabilities.contains(SpellCapability.LONG_LIFETIME) && capabilities.contains(SpellCapability.TARGET_COORDINATE),
+				"timing segments and vector direction are subject to permission checks");
+		for (var bad : List.of(List.<SpellAction>of(start), List.<SpellAction>of(vortex, vortex),
+				List.<SpellAction>of(new TrackActions.End()), List.<SpellAction>of(new SpellActions.SequenceAction(List.of(vortex))))) {
+			var invalid = new PhaseDefinition(id, List.of(), bad, List.of(), List.of(), List.of());
+			try {
+				SpellAnalyzer.analyzePreview(new SpellDefinition(definition.id, definition.display, definition.itemForm,
+						id, java.util.Map.of(id, invalid), definition.difficulty), limits);
+				throw new AssertionError("invalid track layout accepted");
+			} catch (SpellAnalysisException expected) {
+				verifyTrack(expected.getMessage().toLowerCase(java.util.Locale.ROOT).contains("track"), "invalid track layout diagnosed");
+			}
+		}
+		var counter = vortex.withBody(List.of(new SpellActions.AddVariable("count", 1)));
+		var trialPhase = new PhaseDefinition(id, List.of(), List.of(start, start, counter), List.of(), List.of(), List.of());
+		var trial = new Host(new SpellDefinition(definition.id, definition.display, definition.itemForm, id,
+				Map.of(id, trialPhase), definition.difficulty));
+		trial.advance(3);
+		var frames = trial.runtime.saveToTag().getList("ActionTracks", 10);
+		verifyTrack(frames.size() == 1 && frames.getCompound(0).getCompound("Values").getDouble("count") == 2
+				&& trial.runtime.getVariable("count") == 0, "ordinary non-driver trial runs one isolated track");
+		var forbidden = new SpellActions.DisabledAction(vortex.withBody(List.of(new TrackActions.Velocity("aim", one))));
+		var disabled = new PhaseDefinition(id, List.of(), List.of(forbidden), List.of(), List.of(), List.of());
+		try {
+			SpellAnalyzer.analyze(new SpellDefinition(definition.id, definition.display, definition.itemForm, id,
+					java.util.Map.of(id, disabled), definition.difficulty), SpellAnalysisProfile.MARKET);
+			throw new AssertionError("market admitted hidden movement");
+		} catch (SpellAnalysisException expected) {
+			verifyTrack(expected.getMessage().contains("set_velocity"), "market walks disabled track bodies");
+		}
+	}
+
+	private static void verifyTrack(boolean yes, String description) {
+		check(yes, description);
 	}
 
 	private static void testMarisaVortex(Unsafe unsafe) throws Exception {
 		var original = MigratedSpellCards.marisa();
-		var definition = SpellDefinition.CODEC.parse(JsonOps.INSTANCE,
-				SpellDefinition.CODEC.encodeStart(JsonOps.INSTANCE, original).getOrThrow()).getOrThrow();
+		var encoded = SpellDefinition.CODEC.encodeStart(JsonOps.INSTANCE, original).getOrThrow();
+		check(!encoded.toString().contains("marisa_pattern") && !encoded.toString().contains("legacy_ticker"),
+				"Marisa exports only general action nodes");
+		var definition = SpellDefinition.CODEC.parse(JsonOps.INSTANCE, encoded).getOrThrow();
+		check(SpellJsonChecker.check(encoded.toString()).clean(), "editor accepts the encoded Marisa definition");
+		testTrackContract(definition);
 		check(definition.phases.keySet().equals(original.phases.keySet()), "Marisa phase IDs survive the Codec");
 		check(definition.phases.size() == 3 && !definition.hasLegacyTicker(), "Marisa retains existing GD phase IDs");
 
@@ -148,6 +258,13 @@ public final class CertificationRuntimeTest {
 		for (int age = 0; age <= 121; age++) {
 			preview.age = age;
 			preview.aim = preview.aim.add(.05, -.01, .02);
+			if (age == 39) {
+				var saved = runtime.saveToTag();
+				check(saved.contains("ActionTracks"), "in-flight vortex is saved");
+				runtime = new SpellRuntime(definition);
+				runtime.loadFromTag(saved);
+				ctx = new SpellContext(preview, definition, runtime, DifficultyModifiers.DEFAULT);
+			}
 			if (age == 120) caster.health = 1;
 			int before = preview.emissions;
 			runtime.tickCurrentPhase(ctx, age + 1);
@@ -271,9 +388,153 @@ public final class CertificationRuntimeTest {
 		@Override public Level level() { return world; }
 		float health;
 		@Override public float getHealth() { return health; }
-		@Override public void setDeltaMovement(Vec3 value) {}
-		@Override public Vec3 getDeltaMovement() { return Vec3.ZERO; }
+		Vec3 movement;
+		@Override public void setDeltaMovement(Vec3 value) { movement = value; }
+		@Override public Vec3 getDeltaMovement() { return movement == null ? Vec3.ZERO : movement; }
 		@Override public double getAttributeValue(net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute) { return 20; }
+	}
+
+	private static void testMarisaCasts(Unsafe unsafe) throws Exception {
+		var definition = MigratedSpellCards.marisa();
+		caster.world = (CastLevel) unsafe.allocateInstance(CastLevel.class);
+		var legacyOrbit = MarisaSpell.MirrorOrbitMover.class.getDeclaredMethod("at", Vec3.class, int.class);
+		legacyOrbit.setAccessible(true);
+		for (String name : List.of("dash_star", "earth_light", "master_spark", "double", "ultimate")) {
+			boolean earth = name.equals("earth_light");
+			boolean mirror = name.equals("double");
+			boolean dash = name.equals("dash_star");
+			boolean ultimate = name.equals("ultimate");
+			caster.health = ultimate ? 2 : mirror ? 8 : 20;
+			var old = CastPreview.create(unsafe);
+			var now = CastPreview.create(unsafe);
+			var rush = new MarisaSpell.DashStarSpell(old.forward());
+			var cycles = MarisaSpell.DashStarSpell.class.getDeclaredField("maxDashCount");
+			cycles.setAccessible(true);
+			cycles.setInt(rush, 2);
+			var spark = new MarisaSpell.MasterSpark(old.forward());
+			var light = new MarisaSpell.EarthLight();
+			var runtime = new SpellRuntime(definition);
+			runtime.setVariable("cooldown", 1000);
+			runtime.setVariable("entered_final", 1);
+			var count = NumberProvider.constant(dash ? 2 : 1);
+			var ctx = new SpellContext(now, definition, runtime, DifficultyModifiers.DEFAULT);
+			new TrackActions.Start(dash || earth ? name : "master_spark", count, count).execute(ctx);
+			for (int tick = 0; tick < (dash ? 82 : ultimate ? 151 : 101); tick++) {
+				old.aim = now.aim = new Vec3(11 + tick * .12, 3, 9 - tick * .07);
+				if (dash) rush.tick(old, null);
+				else if (earth) light.tick(old, null);
+				else spark.tick(old, null);
+				var movement = caster.getDeltaMovement();
+				old.origin = old.origin.add(movement);
+				runtime.tickCurrentPhase(ctx, tick);
+				check(old.origin.equals(now.origin) && old.events.equals(now.events), name + " exact output at tick " + tick);
+				if (mirror) {
+					var expected = (Vec3) legacyOrbit.invoke(old.satellite.mover, old.origin, tick + 1);
+					var actual = ((OwnerOrbitMover) now.satellite.mover).at(now.origin, tick + 1);
+					check(expected.equals(actual) && old.satellite.getXRot() == now.satellite.getXRot()
+							&& old.satellite.getYRot() == now.satellite.getYRot()
+							&& old.satellite.retired == now.satellite.retired && now.satellite.retired == (tick == 100),
+							"mirror position, independent aim and retirement " + tick);
+					old.satellite.pos = expected;
+					now.satellite.pos = actual;
+				}
+				old.events.clear();
+				now.events.clear();
+			}
+			check(!runtime.saveToTag().contains("ActionTracks"), name + " completes");
+		}
+		caster.health = 20;
+	}
+
+	private static final class CastPreview extends PreviewCardHolder {
+		Vec3 origin, aim;
+		RandomSource random;
+		List<Object> events;
+		ItemLaserEntity laser;
+		CastBullet bullet;
+		CastMirror satellite;
+
+		CastPreview() { super(null); }
+		static CastPreview create(Unsafe unsafe) throws Exception {
+			var holder = (CastPreview) unsafe.allocateInstance(CastPreview.class);
+			holder.random = RandomSource.create(1205);
+			holder.origin = new Vec3(2, 15, 8);
+			holder.aim = new Vec3(13, 9, -12);
+			holder.events = new java.util.ArrayList<>();
+			holder.laser = (ItemLaserEntity) unsafe.allocateInstance(ItemLaserEntity.class);
+			holder.bullet = (CastBullet) unsafe.allocateInstance(CastBullet.class);
+			holder.satellite = (CastMirror) unsafe.allocateInstance(CastMirror.class);
+			holder.satellite.root = holder;
+			holder.satellite.setUUID(UUID.randomUUID());
+			holder.satellite.rng = RandomSource.create(541);
+			var dimensions = Entity.class.getDeclaredField("dimensions");
+			dimensions.setAccessible(true);
+			dimensions.set(holder.satellite, net.minecraft.world.entity.EntityDimensions.fixed(1, 1));
+			return holder;
+		}
+
+		@Override public LivingEntity self() { return caster; }
+		@Override public Vec3 center() { return origin; }
+		@Override public Vec3 target() { return aim; }
+		@Override public Vec3 forward() { return aim.subtract(origin).normalize(); }
+		@Override public void setCasterCenter(Vec3 center) { origin = center; }
+		@Override public RandomSource random() { return random; }
+		@Override public int beginPreviewAction(SpellAction action) { return -1; }
+
+		@Override public ItemBulletEntity prepareDanmaku(int life, Vec3 velocity, DanmakuBullet type, DyeColor color) {
+			events.add(List.of(life, velocity, type, color));
+			return bullet;
+		}
+
+		@Override public ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 dir, float length, DanmakuLaser type, DyeColor color) {
+			events.add(List.of(life, pos, dir, length, type, color));
+			return laser;
+		}
+
+		@Override public void shoot(SimplifiedProjectile projectile) {
+			events.add(projectile == bullet ? bullet.spawn : laser.mover == null ? "fixed" : laser.mover.getClass());
+		}
+
+		@Override public ShooterEntity prepareShooter(ShooterData data, SpellCard spell) { return satellite; }
+		@Override public void shoot(ShooterEntity shooter) { events.add(satellite.pos); }
+	}
+
+	private static final class CastLevel extends ServerLevel {
+		CastLevel() { super(null, null, null, null, null, null, null, false, 0, null, false, null); }
+		@Override public boolean isPositionEntityTicking(BlockPos pos) { return true; }
+		@Override public BlockPos getHeightmapPos(Heightmap.Types type, BlockPos pos) {
+			return pos.below(Math.floorMod(pos.getX(), 30));
+		}
+	}
+
+	private static final class CastMirror extends ShooterEntity {
+		CastPreview root;
+		RandomSource rng;
+		Vec3 pos;
+		boolean retired;
+		CastMirror() { super(null, null); }
+		@Override public Level level() { return caster.world; }
+		@Override public Vec3 center() { return pos.add(0, .5, 0); }
+		@Override public RandomSource getRandom() { return rng; }
+		@Override public void setInvulnerable(boolean value) {}
+		@Override public void inheritDamageFrom(CardHolder holder) {}
+		@Override public void setPos(double x, double y, double z) { pos = new Vec3(x, y, z); }
+		@Override public void remove(RemovalReason reason) { retired = true; }
+		@Override public ItemBulletEntity prepareDanmaku(int life, Vec3 velocity, DanmakuBullet type, DyeColor color) {
+			return root.prepareDanmaku(life, velocity, type, color);
+		}
+		@Override public ItemLaserEntity prepareLaser(int life, Vec3 pos, Vec3 dir, float length, DanmakuLaser type, DyeColor color) {
+			return root.prepareLaser(life, pos, dir, length, type, color);
+		}
+		@Override public void shoot(SimplifiedProjectile projectile) {
+			root.events.add("satellite warning");
+		}
+	}
+
+	private static final class CastBullet extends ItemBulletEntity {
+		Vec3 spawn;
+		CastBullet() { super(null, (Level) null); }
+		@Override public void setPos(double x, double y, double z) { spawn = new Vec3(x, y, z); }
 	}
 
 	private static final class MarisaPreview extends PreviewCardHolder {
@@ -342,6 +603,7 @@ public final class CertificationRuntimeTest {
 		SpellRuntime runtime;
 		int timeout = -1;
 		boolean failed;
+		Host(SpellDefinition definition) { runtime = new SpellRuntime(definition); }
 		Host(SpellHealthPlan plan, int level) {
 			runtime = new SpellRuntime(plan.rootDefinition(), id -> null, plan);
 			runtime.setPermissionLevel(level);

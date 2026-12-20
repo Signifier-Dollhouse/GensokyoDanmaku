@@ -16,10 +16,11 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 import vibe.liteming.gensokyodanmaku.content.spell.action.BurstAction;
-import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.BodyAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireDanmakuAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireLaserAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.RunCommandAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.TrackActions;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpawnShooterAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellActions;
@@ -431,7 +432,7 @@ public record SpellEditorSyncToServer(int action, String spellId, String definit
 
 	private boolean containsPrivilegedAction(List<SpellAction> actions) {
 		for (SpellAction action : actions) {
-			if (action instanceof RunCommandAction) {
+			if (TrackActions.privileged(action) || action instanceof RunCommandAction) {
 				return true;
 			}
 			if (action instanceof SpellActions.ConditionalAction cond &&
@@ -447,7 +448,7 @@ public record SpellEditorSyncToServer(int action, String spellId, String definit
 			if (action instanceof SpellActions.DisabledAction disabled && containsPrivilegedAction(List.of(disabled.inner()))) {
 				return true;
 			}
-			if (action instanceof DelayAction delay && containsPrivilegedAction(delay.body())) {
+			if (action instanceof BodyAction delay && containsPrivilegedAction(delay.body())) {
 				return true;
 			}
 			if (action instanceof BurstAction burst && containsPrivilegedAction(burst.body())) {

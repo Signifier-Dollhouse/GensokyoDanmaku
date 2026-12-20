@@ -1,7 +1,7 @@
 package vibe.liteming.gensokyodanmaku.content.spell.analysis;
 
 import vibe.liteming.gensokyodanmaku.content.spell.action.BurstAction;
-import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.BodyAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireDanmakuAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireLaserAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.LegacyTickerAction;
@@ -54,7 +54,7 @@ public final class SpellEligibility {
 		if (action instanceof SpellActions.SequenceAction seq) return actionsHaveLegacy(seq.actions());
 		if (action instanceof SpellActions.RepeatAction rep) return actionsHaveLegacy(rep.body());
 		if (action instanceof SpellActions.DisabledAction disabled) return actionHasLegacy(disabled.inner());
-		if (action instanceof DelayAction delay) return actionsHaveLegacy(delay.body());
+		if (action instanceof BodyAction delay) return actionsHaveLegacy(delay.body());
 		if (action instanceof BurstAction burst) return actionsHaveLegacy(burst.body());
 		if (action instanceof SpawnShooterAction shooter) return actionsHaveLegacy(shooter.body());
 		if (action instanceof FireDanmakuAction fire) {

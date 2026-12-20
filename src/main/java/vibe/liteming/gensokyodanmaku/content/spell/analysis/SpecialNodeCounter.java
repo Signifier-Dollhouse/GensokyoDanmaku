@@ -3,6 +3,7 @@ import dev.xkmc.danmakuapi.content.spell.spellcard.SpellCard;
 
 import vibe.liteming.gensokyodanmaku.content.spell.action.BurstAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.ConfineTargetAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.BodyAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.EraseEnemyDanmakuAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.FireDanmakuAction;
@@ -12,6 +13,7 @@ import vibe.liteming.gensokyodanmaku.content.spell.action.FreezeOnTickAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.HoldSourceAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.LegacyTickerAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.MarisaPatternAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.TrackActions;
 import vibe.liteming.gensokyodanmaku.content.spell.action.RunCommandAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SetEntityFlagAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SetInvulnerableAction;
@@ -127,7 +129,7 @@ public final class SpecialNodeCounter {
 				collectCapabilities(result, sequence.actions());
 			} else if (inner instanceof SpellActions.RepeatAction repeat) {
 				collectCapabilities(result, repeat.body());
-			} else if (inner instanceof DelayAction delay) {
+			} else if (inner instanceof BodyAction delay) {
 				collectCapabilities(result, delay.body());
 			} else if (inner instanceof BurstAction burst) {
 				collectCapabilities(result, burst.body());
@@ -215,7 +217,7 @@ public final class SpecialNodeCounter {
 		if (inner instanceof SpellActions.RepeatAction rep) {
 			accumulate(summary, rep.body());
 		}
-		if (inner instanceof DelayAction delay) {
+		if (inner instanceof BodyAction delay) {
 			accumulate(summary, delay.body());
 		}
 		if (inner instanceof BurstAction burst) {
@@ -264,6 +266,23 @@ public final class SpecialNodeCounter {
 		EnumSet<SpellCapability> result = EnumSet.noneOf(SpellCapability.class);
 		SpellCapability direct = directCapability(inner);
 		if (direct != null) result.add(direct);
+		if (inner instanceof TrackActions.Track track) {
+			if (containsTargetCoordinate(track.duration())) result.add(SpellCapability.TARGET_COORDINATE);
+		} else if (inner instanceof TrackActions && containsTargetCoordinate(inner)) {
+			result.add(SpellCapability.TARGET_COORDINATE);
+		}
+		if (inner instanceof TrackActions.Vector v && ("target".equals(v.source()) || "target".equals(v.other()))
+				|| inner instanceof TrackActions.Bullet b && ("target".equals(b.velocity()) || "target".equals(b.acceleration()))
+				|| inner instanceof TrackActions.Laser l && "target".equals(l.direction())
+				|| inner instanceof TrackActions.Velocity m && "target".equals(m.direction())
+				|| inner instanceof TrackActions.Orbit o && "target".equals(o.direction()))
+			result.add(SpellCapability.TARGET_COORDINATE);
+		if (inner instanceof TrackActions.Bullet b && lifetimeExceeds200(b.life())
+				|| inner instanceof TrackActions.Laser l && lifetimeExceeds200(l.lifetimeBound()))
+			result.add(SpellCapability.LONG_LIFETIME);
+		if (inner instanceof TrackActions.Bullet b && "target".equals(b.position())
+				|| inner instanceof TrackActions.Laser l && "target".equals(l.position()))
+			result.add(SpellCapability.ORIGIN_TARGET);
 		if (inner instanceof SpellActions.SetVariable set && containsTargetCoordinate(set.value())) {
 			result.add(SpellCapability.TARGET_COORDINATE);
 		} else if (inner instanceof SpellActions.ConditionalAction conditional
@@ -446,6 +465,8 @@ public final class SpecialNodeCounter {
 		if (action instanceof ShowSpellTitleAction) return SpellCapability.SHOW_SPELL_TITLE;
 		if (action instanceof ShowSpellCardAction) return SpellCapability.SHOW_SPELL_CARD;
 		if (action instanceof YsmRenderAction) return SpellCapability.YSM_RENDER;
+		if (TrackActions.privileged(action)) return SpellCapability.ENCOUNTER_CONTROL;
+		if (action instanceof TrackActions.Bullet || action instanceof TrackActions.Laser) return SpellCapability.EXPERIMENTAL_FIRE;
 		if (action instanceof LegacyTickerAction || action instanceof MarisaPatternAction)
 			return SpellCapability.LEGACY_TICKER;
 		return null;

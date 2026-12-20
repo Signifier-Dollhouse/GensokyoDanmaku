@@ -2,7 +2,7 @@ package vibe.liteming.gensokyodanmaku.content.spell.definition;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import vibe.liteming.gensokyodanmaku.content.spell.action.DelayAction;
+import vibe.liteming.gensokyodanmaku.content.spell.action.BodyAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.LegacyTickerAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellAction;
 import vibe.liteming.gensokyodanmaku.content.spell.action.SpellActions;
@@ -123,7 +123,7 @@ public class SpellDefinition {
 		if (action instanceof SpellActions.DisabledAction disabled) {
 			return actionHasLegacyTicker(disabled.inner());
 		}
-		if (action instanceof DelayAction delay) {
+		if (action instanceof BodyAction delay) {
 			return actionsHaveLegacyTicker(delay.body());
 		}
 		return false;
